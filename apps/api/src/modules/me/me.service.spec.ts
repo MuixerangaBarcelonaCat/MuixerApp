@@ -1040,7 +1040,7 @@ describe('MeService', () => {
       userRepo.findOne.mockResolvedValue({ id: 'user-1', person: { id: 'p-1' } } as User);
       eventRepo.findOne.mockResolvedValue({
         ...mockEvent,
-        date: new Date('2026-12-01'),
+        date: new Date('2099-12-01'),
       } as Event);
       attendanceRepo.upsert.mockResolvedValue(undefined as never);
 
@@ -1069,7 +1069,7 @@ describe('MeService', () => {
       userRepo.findOne.mockResolvedValue({ id: 'user-1', person: { id: 'p-1' } } as User);
       eventRepo.findOne.mockResolvedValue({
         ...mockEvent,
-        date: new Date('2026-12-01'),
+        date: new Date('2099-12-01'),
       } as Event);
       attendanceRepo.upsert.mockResolvedValue(undefined as never);
 
@@ -1163,7 +1163,7 @@ describe('MeService', () => {
       userRepo.findOne.mockResolvedValue({ id: 'user-1', person: { id: 'p-1' } } as User);
       eventRepo.findOne.mockResolvedValue({
         ...mockEvent,
-        date: new Date('2026-12-01'),
+        date: new Date('2099-12-01'),
       } as Event);
       attendanceRepo.upsert.mockResolvedValue(undefined as never);
 
@@ -1183,7 +1183,7 @@ describe('MeService', () => {
       ] as never);
       eventRepo.findOne.mockResolvedValue({
         ...mockEvent,
-        date: new Date('2026-12-01'),
+        date: new Date('2099-12-01'),
       } as Event);
       attendanceRepo.upsert.mockResolvedValue(undefined as never);
       attendanceRepo.findOneOrFail.mockResolvedValue({
@@ -1210,7 +1210,7 @@ describe('MeService', () => {
       personDelegateService.findByUser.mockResolvedValue([]);
       eventRepo.findOne.mockResolvedValue({
         ...mockEvent,
-        date: new Date('2026-12-01'),
+        date: new Date('2099-12-01'),
       } as Event);
 
       await expect(
