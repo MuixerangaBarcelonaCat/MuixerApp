@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(nx *)",
+      "Bash(npx nx *)",
+      "Bash(pnpm nx *)",
+      "Bash(pnpm exec nx *)",
+      "Bash(pnpm run *)",
+      "Bash(pnpm install)",
+      "Bash(pnpm exec prettier *)",
+      "Bash(npx prettier *)",
+      "Bash(npx tsc *)",
+      "Bash(npx vitest *)",
+      "Bash(npx playwright *)",
+      "Bash(pnpm exec playwright *)",
+      "Bash(npx knip *)",
+      "Bash(node scripts/*)",
+      "Bash(node .claude/skills/run-muixer-app/driver.mjs *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(git branch*)",
+      "Bash(git switch *)",
+      "Bash(git checkout *)",
+      "Bash(git restore *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git stash*)",
+      "Bash(git fetch*)",
+      "Bash(git pull*)",
+      "Bash(git push*)",
+      "Bash(git merge *)",
+      "Bash(git rebase *)",
+      "Bash(git rm *)",
+      "Bash(git mv *)",
+      "Bash(git worktree *)",
+      "Bash(gh pr *)",
+      "Bash(gh run *)",
+      "Bash(gh issue view *)",
+      "Bash(gh issue list*)",
+      "Bash(docker exec muixer-postgres-dev *)",
+      "Bash(docker exec -i muixer-postgres-dev *)",
+      "Bash(docker compose ps*)",
+      "Bash(docker compose logs*)",
+      "Bash(docker compose up -d*)",
+      "Bash(docker info*)",
+      "Bash(docker ps*)",
+      "Bash(curl * http://localhost:*)",
+      "Bash(curl http://localhost:*)",
+      "Bash(lsof -iTCP*)",
+      "Bash(lsof -nP -iTCP*)",
+      "mcp__postgres-pre__query"
+    ],
+    "ask": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git push origin main*)",
+      "Bash(git push origin develop*)",
+      "Bash(git push * HEAD:main*)",
+      "Bash(git push * HEAD:develop*)",
+      "Bash(git reset --hard*)",
+      "Bash(git branch -D *)",
+      "Bash(git branch * -D *)",
+      "Bash(git clean *)",
+      "Bash(git checkout -- .*)",
+      "Bash(git restore .*)",
+      "Bash(docker compose down -v*)",
+      "Bash(docker compose * down -v*)",
+      "Bash(docker compose -f docker-compose.prod.yml *)",
+      "Bash(docker compose -f docker-compose.pre.yml *)",
+      "Bash(docker volume rm *)",
+      "Bash(docker volume prune*)",
+      "Bash(docker system prune*)",
+      "Bash(pnpm run docker:clean*)",
+      "Bash(pnpm run docker:prod*)",
+      "Bash(pnpm run docker:pre*)",
+      "Bash(pnpm run migration:revert*)",
+      "Bash(pnpm run db:reset-figures*)",
+      "Bash(nx run api:migration-revert*)",
+      "Bash(npx nx run api:migration-revert*)",
+      "Bash(pnpm nx run api:migration-revert*)",
+      "Bash(nx run api:reset-figure-data*)",
+      "Bash(npx nx run api:reset-figure-data*)",
+      "Bash(pnpm nx run api:reset-figure-data*)",
+      "Bash(psql *5434*)",
+      "Bash(*muixer_pre*)",
+      "Bash(*muixer-postgres-pre*)",
+      "Bash(*app-beta.muixerangabarcelona.cat*)"
+    ],
+    "deny": []
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protect-secrets.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/docs-reminder.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-check.sh",
+            "timeout": 300,
+            "statusMessage": "nx affected lint + test…"
+          }
+        ]
+      }
+    ]
+  }
+}
