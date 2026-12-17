@@ -9,21 +9,34 @@ import { AttendanceStatus, EventType } from '@muixer/shared';
 import { SyncEvent } from '../interfaces/sync-event.interface';
 import { XlsxAttendanceRow } from '../interfaces/legacy-event.interface';
 
-const mockUpdateQueryBuilder = {
-  update: jest.fn().mockReturnThis(),
-  set: jest.fn().mockReturnThis(),
-  where: jest.fn().mockReturnThis(),
-  execute: jest.fn().mockResolvedValue(undefined),
+const makeQueryBuilder = () => {
+  const qb = {
+    update: jest.fn(),
+    insert: jest.fn(),
+    into: jest.fn(),
+    values: jest.fn(),
+    orUpdate: jest.fn(),
+    set: jest.fn(),
+    where: jest.fn(),
+    execute: jest.fn().mockResolvedValue(undefined),
+  };
+  for (const key of ['update', 'insert', 'into', 'values', 'orUpdate', 'set', 'where'] as const) {
+    qb[key].mockReturnValue(qb);
+  }
+  return qb;
 };
 
 describe('AttendanceSyncStrategy', () => {
   let strategy: AttendanceSyncStrategy;
   let legacyApiClient: jest.Mocked<Pick<LegacyApiClient, 'getAssistenciesXlsx'>>;
+  let mockQueryBuilder: ReturnType<typeof makeQueryBuilder>;
   let attendanceRepository: {
     find: jest.Mock;
-    upsert: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
+
+  /** The rows the sync wrote with its insert-or-update (first call). */
+  const upsertedBatch = () => mockQueryBuilder.values.mock.calls[0][0];
   let eventRepository: { update: jest.Mock };
   let personRepository: { find: jest.Mock };
 
@@ -51,10 +64,10 @@ describe('AttendanceSyncStrategy', () => {
   });
 
   beforeEach(async () => {
+    mockQueryBuilder = makeQueryBuilder();
     attendanceRepository = {
       find: jest.fn().mockResolvedValue([]),
-      upsert: jest.fn().mockResolvedValue(undefined),
-      createQueryBuilder: jest.fn(() => mockUpdateQueryBuilder),
+      createQueryBuilder: jest.fn(() => mockQueryBuilder),
     };
     eventRepository = { update: jest.fn().mockResolvedValue(undefined) };
     personRepository = { find: jest.fn().mockResolvedValue([]) };
@@ -79,42 +92,20 @@ describe('AttendanceSyncStrategy', () => {
   // ─── mapAttendanceStatus ────────────────────────────────────────────────────
 
   describe('mapAttendanceStatus', () => {
-    describe('past ASSAIG', () => {
-      it.each([
-        ['Vinc', AttendanceStatus.ASSISTIT],
-        ['Potser', AttendanceStatus.ASSISTIT],
-        ['No vinc', AttendanceStatus.NO_VAIG],
-        [null, AttendanceStatus.PENDENT],
-      ])('estat=%s → %s', (estat, expected) => {
-        expect(strategy.mapAttendanceStatus(estat as XlsxAttendanceRow['estat'], EventType.ASSAIG, true)).toBe(expected);
-      });
-    });
-
-    describe('future ASSAIG', () => {
+    // The legacy app only records intentions now: attendance is taken in MuixerApp, so the
+    // mapping is the same before and after the event and never yields ASSISTIT.
+    describe('ASSAIG', () => {
       it.each([
         ['Vinc', AttendanceStatus.ANIRE],
         ['Potser', AttendanceStatus.ANIRE],
         ['No vinc', AttendanceStatus.NO_VAIG],
         [null, AttendanceStatus.PENDENT],
       ])('estat=%s → %s', (estat, expected) => {
-        expect(strategy.mapAttendanceStatus(estat as XlsxAttendanceRow['estat'], EventType.ASSAIG, false)).toBe(expected);
+        expect(strategy.mapAttendanceStatus(estat as XlsxAttendanceRow['estat'], EventType.ASSAIG)).toBe(expected);
       });
     });
 
-    describe('past ACTUACIO', () => {
-      it.each([
-        ['Vinc', AttendanceStatus.ASSISTIT],
-        ['Vinc amb autocar', AttendanceStatus.ASSISTIT],
-        ['Vinc amb cotxe', AttendanceStatus.ASSISTIT],
-        ['No vinc', AttendanceStatus.NO_VAIG],
-        ['Potser', AttendanceStatus.PENDENT],
-        [null, AttendanceStatus.PENDENT],
-      ])('estat=%s → %s', (estat, expected) => {
-        expect(strategy.mapAttendanceStatus(estat as XlsxAttendanceRow['estat'], EventType.ACTUACIO, true)).toBe(expected);
-      });
-    });
-
-    describe('future ACTUACIO', () => {
+    describe('ACTUACIO', () => {
       it.each([
         ['Vinc', AttendanceStatus.ANIRE],
         ['Vinc amb autocar', AttendanceStatus.ANIRE],
@@ -123,12 +114,18 @@ describe('AttendanceSyncStrategy', () => {
         ['No vinc', AttendanceStatus.NO_VAIG],
         [null, AttendanceStatus.PENDENT],
       ])('estat=%s → %s', (estat, expected) => {
-        expect(strategy.mapAttendanceStatus(estat as XlsxAttendanceRow['estat'], EventType.ACTUACIO, false)).toBe(expected);
+        expect(strategy.mapAttendanceStatus(estat as XlsxAttendanceRow['estat'], EventType.ACTUACIO)).toBe(expected);
       });
     });
 
+    it.each([EventType.ASSAIG, EventType.ACTUACIO])('never maps any legacy answer to ASSISTIT (%s)', (eventType) => {
+      for (const estat of ['Vinc', 'Vinc amb autocar', 'Potser', 'No vinc', null]) {
+        expect(strategy.mapAttendanceStatus(estat, eventType)).not.toBe(AttendanceStatus.ASSISTIT);
+      }
+    });
+
     it('treats unknown estat values as PENDENT', () => {
-      expect(strategy.mapAttendanceStatus('Algo desconegut', EventType.ACTUACIO, false)).toBe(AttendanceStatus.PENDENT);
+      expect(strategy.mapAttendanceStatus('Algo desconegut', EventType.ACTUACIO)).toBe(AttendanceStatus.PENDENT);
     });
   });
 
@@ -197,7 +194,7 @@ describe('AttendanceSyncStrategy', () => {
   // ─── syncAll integration ─────────────────────────────────────────────────────
 
   describe('syncAll', () => {
-    it('upserts attendance matched by legacyPersonId and maps past Vinc → ASSISTIT', async () => {
+    it('upserts attendance matched by legacyPersonId and maps a past Vinc → ANIRE, never ASSISTIT', async () => {
       const person = makePerson('100');
       const event = makeEvent(); // past event (2020)
       personRepository.find.mockResolvedValue([person]);
@@ -211,9 +208,9 @@ describe('AttendanceSyncStrategy', () => {
       await strategy.syncAll(sub, [event]);
 
       expect(legacyApiClient.getAssistenciesXlsx).toHaveBeenCalledWith('42');
-      expect(attendanceRepository.upsert).toHaveBeenCalledTimes(1);
-      const upserted = attendanceRepository.upsert.mock.calls[0][0][0]; // batch array → first item
-      expect(upserted.status).toBe(AttendanceStatus.ASSISTIT);
+      expect(mockQueryBuilder.values).toHaveBeenCalledTimes(1);
+      const upserted = upsertedBatch()[0];
+      expect(upserted.status).toBe(AttendanceStatus.ANIRE);
       expect(upserted).not.toHaveProperty('isLateCancel');
     });
 
@@ -226,7 +223,7 @@ describe('AttendanceSyncStrategy', () => {
       const sub = { next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>;
       await strategy.syncAll(sub, [makeEvent()]);
 
-      const upserted = attendanceRepository.upsert.mock.calls[0][0][0];
+      const upserted = upsertedBatch()[0];
       expect(upserted.person).toEqual(expect.objectContaining({ id: 'active' }));
     });
 
@@ -252,7 +249,7 @@ describe('AttendanceSyncStrategy', () => {
       const sub = { next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>;
       await strategy.syncAll(sub, [event]);
 
-      const upserted = attendanceRepository.upsert.mock.calls[0][0][0]; // batch array → first item
+      const upserted = upsertedBatch()[0]; // batch array → first item
       expect(upserted.status).toBe(AttendanceStatus.NO_VAIG);
       expect(upserted).not.toHaveProperty('isLateCancel'); // not stored per-row
 
@@ -270,7 +267,7 @@ describe('AttendanceSyncStrategy', () => {
       const sub = { next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>;
       await strategy.syncAll(sub, [makeEvent()]);
 
-      const batch = attendanceRepository.upsert.mock.calls[0][0];
+      const batch = upsertedBatch();
       expect(batch.map((a: { person: { id: string } }) => a.person.id)).toEqual(['person-101']);
     });
 
@@ -283,7 +280,7 @@ describe('AttendanceSyncStrategy', () => {
       const sub = { next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>;
       await strategy.syncAll(sub, [makeEvent({ eventType: EventType.ACTUACIO, date: new Date('2099-01-15') })]);
 
-      const batch = attendanceRepository.upsert.mock.calls[0][0];
+      const batch = upsertedBatch();
       expect(batch[0].status).toBe(AttendanceStatus.PENDENT);
     });
 
@@ -298,7 +295,7 @@ describe('AttendanceSyncStrategy', () => {
       const sub = { next: (e: SyncEvent) => events.push(e) } as unknown as import('rxjs').Subscriber<SyncEvent>;
       await strategy.syncAll(sub, [event]);
 
-      expect(attendanceRepository.upsert).not.toHaveBeenCalled();
+      expect(mockQueryBuilder.values).not.toHaveBeenCalled();
       const progressMsg = events.find((e) => e.current === 1);
       expect(progressMsg?.message).toContain('sense match');
     });
@@ -313,7 +310,7 @@ describe('AttendanceSyncStrategy', () => {
         jest.useRealTimers();
       });
 
-      it('treats the event as past once its Europe/Madrid start time has passed', async () => {
+      it('does not mark the people who said Potser as attended while they are still arriving', async () => {
         const person = makePerson('100');
         const event = makeEvent({ date: '2026-10-07' as unknown as Date, startTime: '18:45' });
         personRepository.find.mockResolvedValue([person]);
@@ -323,26 +320,60 @@ describe('AttendanceSyncStrategy', () => {
 
         await strategy.syncAll({ next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>, [event]);
 
-        const upserted = attendanceRepository.upsert.mock.calls[0][0][0];
-        expect(upserted.status).toBe(AttendanceStatus.ASSISTIT);
+        const upserted = upsertedBatch()[0];
+        expect(upserted.status).toBe(AttendanceStatus.ANIRE);
       });
     });
 
-    it('never downgrades an ASSISTIT already marked in the app (passa llista)', async () => {
+    describe('an ASSISTIT marked in MuixerApp', () => {
       const person = makePerson('100');
-      const event = makeEvent({ date: '2999-01-01' as unknown as Date }); // still upcoming → legacy Vinc maps to ANIRE
-      personRepository.find.mockResolvedValue([person]);
-      (legacyApiClient.getAssistenciesXlsx as jest.Mock).mockResolvedValue([
-        makeRow({ legacyPersonId: '100', estat: 'Vinc' }),
-      ]);
-      attendanceRepository.find.mockResolvedValueOnce([
-        { status: AttendanceStatus.ASSISTIT, person: { id: person.id } },
-      ]);
+      const other = makePerson('101');
 
-      await strategy.syncAll({ next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>, [event]);
+      beforeEach(() => {
+        personRepository.find.mockResolvedValue([person, other]);
+        attendanceRepository.find.mockResolvedValueOnce([
+          { status: AttendanceStatus.ASSISTIT, person: { id: person.id } },
+        ]);
+      });
 
-      const upserted = attendanceRepository.upsert.mock.calls[0][0][0];
-      expect(upserted.status).toBe(AttendanceStatus.ASSISTIT);
+      it.each([
+        ['Vinc', '15/01/2020 20:00:00'],
+        ['No vinc', '15/01/2020 20:00:00'],
+        ['Potser', '15/01/2020 20:00:00'],
+      ])('leaves the row out of the write when the legacy says %s', async (estat, instant) => {
+        (legacyApiClient.getAssistenciesXlsx as jest.Mock).mockResolvedValue([
+          makeRow({ legacyPersonId: '100', estat, instant, notes: 'legacy note' }),
+          makeRow({ legacyPersonId: '101', estat: 'Vinc' }),
+        ]);
+
+        await strategy.syncAll({ next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>, [makeEvent()]);
+
+        const ids = upsertedBatch().map((a: { person: { id: string } }) => a.person.id);
+        expect(ids).toEqual([other.id]);
+        const notesUpdate = mockQueryBuilder.where.mock.calls.find(([sql]) => String(sql).includes('notes IS NULL'));
+        expect(notesUpdate?.[1].personIds ?? []).not.toContain(person.id);
+      });
+
+      it('does not clear it back to PENDENT when the legacy answer is blank', async () => {
+        (legacyApiClient.getAssistenciesXlsx as jest.Mock).mockResolvedValue([
+          makeRow({ legacyPersonId: '100', estat: null, instant: null }),
+        ]);
+
+        await strategy.syncAll({ next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>, [makeEvent()]);
+
+        expect(mockQueryBuilder.set).not.toHaveBeenCalledWith(
+          expect.objectContaining({ status: AttendanceStatus.PENDENT }),
+        );
+      });
+
+      it('guards the write in the database too, for a check-in that lands mid-sync', async () => {
+        (legacyApiClient.getAssistenciesXlsx as jest.Mock).mockResolvedValue([makeRow({ legacyPersonId: '101' })]);
+
+        await strategy.syncAll({ next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>, [makeEvent()]);
+
+        const [, , options] = mockQueryBuilder.orUpdate.mock.calls[0];
+        expect(options.overwriteCondition.parameters).toEqual({ attended: AttendanceStatus.ASSISTIT });
+      });
     });
 
     it('does not overwrite user-edited notes on re-sync', async () => {
@@ -357,10 +388,10 @@ describe('AttendanceSyncStrategy', () => {
       await strategy.syncAll(sub, [event]);
 
       // upsert should NOT include notes
-      const upserted = attendanceRepository.upsert.mock.calls[0][0];
+      const upserted = upsertedBatch();
       expect(upserted).not.toHaveProperty('notes');
       // notes only set via updateNotesOnCreate with WHERE notes IS NULL
-      expect(mockUpdateQueryBuilder.where).toHaveBeenCalledWith(
+      expect(mockQueryBuilder.where).toHaveBeenCalledWith(
         expect.stringContaining('notes IS NULL'),
         expect.any(Object),
       );

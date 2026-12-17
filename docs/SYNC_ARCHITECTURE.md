@@ -114,14 +114,23 @@ positives, no retorna "No vinc" ni "sense resposta").
 El XLSX inclou **totes les persones** (≈212 files), incloent les que no han respost (`estat = null`).
 Les files de capçalera repetides que separen seccions (`Id = "Id"`) es filtren automàticament.
 
-**Mapping d'estats:**
+**Mapping d'estats:** el legacy ja no registra qui ha vingut; només aporta la intenció. L'assistència
+(`ASSISTIT`) es passa a MuixerApp (tauleta, «Passa llista», conversió automàtica de les actuacions),
+de manera que la sync **no escriu mai `ASSISTIT`** i el mapping és el mateix abans i després de l'event:
 
-| `estat` | Event futur | Event passat |
+| `estat` | ASSAIG | ACTUACIÓ |
 |---|---|---|
-| `Vinc` | `ANIRE` | `ASSISTIT` |
-| `Potser` | `ANIRE` | `NO_PRESENTAT` (ASSAIG) / `NO_PRESENTAT` (ACTUACIÓ) |
+| `Vinc` | `ANIRE` | `ANIRE` |
+| `Potser` | `ANIRE` (única resposta afirmativa que ofereix el legacy per a un assaig) | `PENDENT` |
 | `No vinc` | `NO_VAIG` | `NO_VAIG` |
 | `null` | `PENDENT` | `PENDENT` |
+
+**Un `ASSISTIT` de MuixerApp no canvia mai:** la sync deixa fora la fila sencera (estat, `respondedAt`,
+`lastSyncedAt` i notes), no la torna a `PENDENT` encara que la resposta del legacy estiga en blanc, i
+la garantia és a la base de dades: l'`ON CONFLICT DO UPDATE`, el reset a `PENDENT` i l'escriptura de
+notes porten `status <> 'ASSISTIT'`, de manera que un check-in que arriba mentre la sync corre tampoc
+es trepitja. Les files `ASSISTIT` importades abans d'aquest canvi (amb el mapping antic, on un «Vinc» o
+«Potser» d'un event passat es convertia en `ASSISTIT`) també queden congelades.
 
 Una resposta `PENDENT` sense `Instant` (algú que no ha respost mai) **no es desa**: no tindre fila
 equival a `PENDENT` (vegeu l'invariant 11 de [[DATA_MODEL]]).
@@ -133,20 +142,6 @@ amb l'estat actual (si algú canvia de "No vinc" a "Vinc", el comptador s'actual
 
 **Regla de notes:** les notes del XLSX s'escriuen **només si** el registre d'assistència no
 en té cap (`notes IS NULL`). Mai es sobreescriuen notes editades per l'equip.
-
-**Limitació — `noShow` (NO_PRESENTAT):** el legacy no fa check-in real. El camp `estat`
-de l'XLSX reflecteix la intenció declarada, no l'assistència física verificada. Per tant,
-el sync no pot detectar automàticament el cas "va dir Vinc però no va aparèixer":
-
-| Situació real | `estat` XLSX | Status sync | Correcte? |
-|---|---|---|---|
-| Va venir + havia dit Vinc | `Vinc` | `ASSISTIT` | ✅ |
-| No va venir + havia dit Vinc | `Vinc` | `ASSISTIT` ← | ❌ hauria de ser `NO_PRESENTAT` |
-| No va venir + havia dit Potser | `Potser` | `NO_PRESENTAT` | ✅ aproximació |
-
-**Solució:** els admins i tècnics podran corregir manualment l'estat d'assistència des
-del Dashboard (veure §7). El sync no sobreescriurà registres editats manualment un cop
-implementada la flag de protecció (`manuallyOverridden`).
 
 ---
 

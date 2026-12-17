@@ -13,11 +13,27 @@ import { zonedTimeToUtc } from '../../../common/utils/date.util';
 
 const LATE_CANCEL_WINDOW_MS = 6 * 60 * 60 * 1000; // 6 hours in ms
 
+/** Conflict-update guard: the existing row (the INSERT target) is not ASSISTIT. */
+const ATTENDANCE_NOT_ATTENDED_SQL = '"attendances"."status" <> :attended';
+
+interface AttendanceWrite {
+  person: { id: string };
+  event: { id: string };
+  status: AttendanceStatus;
+  respondedAt: Date | null;
+  lastSyncedAt: Date;
+}
+
 /**
  * Estratègia de sincronització d'assistència des del legacy APPsistència.
  * Font de dades: fitxers XLSX (GET /assistencia-export/{id}) — no el JSON de /api/assistencies,
  * perquè el XLSX inclou totes les persones (incloent les que no han respost i els "No vinc").
- * Mapeja l'estat `Vinc/Potser/No vinc/null` al AttendanceStatus en funció de si l'event és futur o passat.
+ * Mapeja l'estat `Vinc/Potser/No vinc/null` al AttendanceStatus.
+ *
+ * Des que l'assistència es passa a MuixerApp, el legacy només aporta la intenció (si algú pensa
+ * vindre): la sync no escriu mai `ASSISTIT`, i una fila `ASSISTIT` de MuixerApp no la toca mai,
+ * ni l'estat ni cap altre camp. La garantia és a la base de dades (condició a l'escriptura), no
+ * només a la lectura prèvia, perquè un check-in pot arribar mentre la sync corre.
  */
 @Injectable()
 export class AttendanceSyncStrategy {
@@ -140,21 +156,11 @@ export class AttendanceSyncStrategy {
     legacyIdMap: Map<string, Person>,
   ): Promise<{ matched: number; unmatched: number; lateCancel: number }> {
     const rows = await this.legacyApiClient.getAssistenciesXlsx(event.legacyId!);
-    const isPast = this.isEventPast(event);
     const syncTimestamp = new Date();
     const attendedPersonIds = await this.findAttendedPersonIds(event.id);
 
     // Use Map to deduplicate by personId (last entry wins — most recent response)
-    const attendanceMap = new Map<
-      string,
-      {
-        person: { id: string };
-        event: { id: string };
-        status: AttendanceStatus;
-        respondedAt: Date | null;
-        lastSyncedAt: Date;
-      }
-    >();
+    const attendanceMap = new Map<string, AttendanceWrite>();
 
     const clearedPersonIds = new Set<string>();
     let unmatched = 0;
@@ -167,11 +173,11 @@ export class AttendanceSyncStrategy {
         continue;
       }
 
+      // An ASSISTIT marked in MuixerApp is ground truth: the legacy never touches that row.
+      if (attendedPersonIds.has(person.id)) continue;
+
       const respondedAt = this.parseTimestamp(row.instant);
-      // An ASSISTIT marked in the app (passa llista) is ground truth — the legacy never downgrades it.
-      const status = attendedPersonIds.has(person.id)
-        ? AttendanceStatus.ASSISTIT
-        : this.mapAttendanceStatus(row.estat, event.eventType, isPast);
+      const status = this.mapAttendanceStatus(row.estat, event.eventType);
 
       // No row ≡ PENDENT: someone with no answer gets no row created (see `clearAnswers`).
       if (status === AttendanceStatus.PENDENT && !respondedAt) {
@@ -193,20 +199,30 @@ export class AttendanceSyncStrategy {
 
     const attendanceBatch = Array.from(attendanceMap.values());
 
-    // Batch upsert all attendances in one query
-    if (attendanceBatch.length > 0) {
-      await this.attendanceRepository.upsert(attendanceBatch, {
-        conflictPaths: ['person', 'event'],
-        skipUpdateIfNoValuesChanged: false,
-      });
-    }
-
+    await this.upsertUnlessAttended(attendanceBatch);
     await this.clearAnswers(event.id, [...clearedPersonIds], syncTimestamp);
 
     const matched = attendanceBatch.length;
-    await this.updateNotesOnCreate(event.id, rows, legacyIdMap);
+    await this.updateNotesOnCreate(event.id, rows, legacyIdMap, attendedPersonIds);
     const lateCancel = await this.recalculateSummary(event);
     return { matched, unmatched, lateCancel };
+  }
+
+  /**
+   * Batch insert-or-update in one query. The conflict update skips rows already ASSISTIT, so a
+   * check-in written after `findAttendedPersonIds` read the event is not overwritten either.
+   */
+  private async upsertUnlessAttended(batch: AttendanceWrite[]): Promise<void> {
+    if (batch.length === 0) return;
+    await this.attendanceRepository
+      .createQueryBuilder()
+      .insert()
+      .into(Attendance)
+      .values(batch)
+      .orUpdate(['status', 'respondedAt', 'lastSyncedAt'], ['personId', 'eventId'], {
+        overwriteCondition: { where: ATTENDANCE_NOT_ATTENDED_SQL, parameters: { attended: AttendanceStatus.ASSISTIT } },
+      })
+      .execute();
   }
 
   private async findAttendedPersonIds(eventId: string): Promise<Set<string>> {
@@ -227,19 +243,24 @@ export class AttendanceSyncStrategy {
       .createQueryBuilder()
       .update(Attendance)
       .set({ status: AttendanceStatus.PENDENT, respondedAt: null, lastSyncedAt: syncTimestamp })
-      .where('"eventId" = :eventId AND "personId" IN (:...personIds)', { eventId, personIds })
+      .where('"eventId" = :eventId AND "personId" IN (:...personIds) AND status <> :attended', {
+        eventId,
+        personIds,
+        attended: AttendanceStatus.ASSISTIT,
+      })
       .execute();
   }
 
   /**
    * Sets notes only for newly created attendance records (no existing notes).
-   * Preserves user-edited notes on re-sync per spec §5.9.
+   * Preserves user-edited notes on re-sync per spec §5.9. ASSISTIT rows are never touched.
    * Uses batch update with CASE expression for efficiency.
    */
   private async updateNotesOnCreate(
     eventId: string,
     rows: XlsxAttendanceRow[],
     legacyIdMap: Map<string, Person>,
+    attendedPersonIds: Set<string>,
   ): Promise<void> {
     const rowsWithNotes = rows.filter((r) => r.notes);
     if (rowsWithNotes.length === 0) return;
@@ -248,7 +269,7 @@ export class AttendanceSyncStrategy {
     const notesMap = new Map<string, string>();
     for (const row of rowsWithNotes) {
       const person = legacyIdMap.get(row.legacyPersonId);
-      if (person && row.notes) {
+      if (person && row.notes && !attendedPersonIds.has(person.id)) {
         notesMap.set(person.id, row.notes);
       }
     }
@@ -258,7 +279,7 @@ export class AttendanceSyncStrategy {
     // Single batch update using CASE WHEN for all notes
     const personIds = Array.from(notesMap.keys());
     let caseClause = 'CASE "personId"';
-    const params: Record<string, string> = { eventId };
+    const params: Record<string, string> = { eventId, attended: AttendanceStatus.ASSISTIT };
 
     personIds.forEach((personId, i) => {
       caseClause += ` WHEN :pid${i} THEN :note${i}`;
@@ -271,7 +292,7 @@ export class AttendanceSyncStrategy {
       .createQueryBuilder()
       .update(Attendance)
       .set({ notes: () => caseClause })
-      .where('"eventId" = :eventId AND "personId" IN (:...personIds) AND notes IS NULL', {
+      .where('"eventId" = :eventId AND "personId" IN (:...personIds) AND notes IS NULL AND status <> :attended', {
         ...params,
         personIds,
       })
@@ -291,44 +312,20 @@ export class AttendanceSyncStrategy {
     return null;
   }
 
-  mapAttendanceStatus(
-    estat: XlsxAttendanceRow['estat'],
-    eventType: EventType,
-    isPastEvent: boolean,
-  ): AttendanceStatus {
+  /**
+   * The legacy answer is an intention, never an attendance: attendance is taken in MuixerApp
+   * (tablet, «Passa llista», the performance sweep), so this never returns ASSISTIT and the
+   * mapping is the same before and after the event.
+   *
+   * For an ASSAIG the legacy app only offers 'Potser vinc' as the affirmative answer (upcoming
+   * rehearsals export zero 'Vinc'), so 'Potser' counts as ANIRE. For an ACTUACIO 'Vinc' exists,
+   * so 'Potser' is a genuine maybe → PENDENT.
+   */
+  mapAttendanceStatus(estat: XlsxAttendanceRow['estat'], eventType: EventType): AttendanceStatus {
     const normalized = this.normalizeEstat(estat);
-
-    // For an ASSAIG the legacy app only offers 'Potser vinc' as the affirmative answer:
-    // upcoming rehearsals export zero 'Vinc', which only appears once the event is past.
-    // Treating 'Potser' as no answer here would leave every upcoming rehearsal at 0 confirmed,
-    // and a leftover 'Potser' on a past rehearsal means the person turned up.
-    // ACTUACIO is different — there 'Vinc' exists, so 'Potser' is a genuine maybe → PENDENT.
-    if (eventType === EventType.ASSAIG) {
-      if (isPastEvent) {
-        if (normalized === 'Vinc') return AttendanceStatus.ASSISTIT;
-        if (normalized === 'Potser') return AttendanceStatus.ASSISTIT;
-        if (normalized === 'No vinc') return AttendanceStatus.NO_VAIG;
-        return AttendanceStatus.PENDENT;
-      } else {
-        if (normalized === 'Vinc') return AttendanceStatus.ANIRE;
-        if (normalized === 'Potser') return AttendanceStatus.ANIRE;
-        if (normalized === 'No vinc') return AttendanceStatus.NO_VAIG;
-        return AttendanceStatus.PENDENT;
-      }
-    }
-
-    if (eventType === EventType.ACTUACIO) {
-      if (isPastEvent) {
-        if (normalized === 'Vinc') return AttendanceStatus.ASSISTIT;
-        if (normalized === 'No vinc') return AttendanceStatus.NO_VAIG;
-        return AttendanceStatus.PENDENT;
-      } else {
-        if (normalized === 'Vinc') return AttendanceStatus.ANIRE;
-        if (normalized === 'No vinc') return AttendanceStatus.NO_VAIG;
-        return AttendanceStatus.PENDENT;
-      }
-    }
-
+    if (normalized === 'Vinc') return AttendanceStatus.ANIRE;
+    if (normalized === 'No vinc') return AttendanceStatus.NO_VAIG;
+    if (normalized === 'Potser' && eventType === EventType.ASSAIG) return AttendanceStatus.ANIRE;
     return AttendanceStatus.PENDENT;
   }
 
@@ -361,11 +358,6 @@ export class AttendanceSyncStrategy {
     // startTime is a Europe/Madrid wall-clock time; the server runs in UTC.
     const dt = zonedTimeToUtc(dateStr, event.startTime || '23:59');
     return isNaN(dt.getTime()) ? null : dt.getTime();
-  }
-
-  private isEventPast(event: Event): boolean {
-    const startMs = this.getEventStartMs(event);
-    return startMs !== null ? startMs < Date.now() : false;
   }
 
   parseTimestamp(timestamp: string | null): Date | null {

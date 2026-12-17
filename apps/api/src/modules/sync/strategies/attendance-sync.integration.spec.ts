@@ -116,4 +116,72 @@ describe('AttendanceSyncStrategy (integration)', () => {
 
     expect((await findRow(other, person))?.status).toBe(AttendanceStatus.NO_VAIG);
   });
+
+  it('updates an existing answer the legacy changed', async () => {
+    const event = await saveEvent();
+    const person = await savePerson('100');
+    await db.dataSource
+      .getRepository(Attendance)
+      .save({ event, person, status: AttendanceStatus.ANIRE, respondedAt: new Date('2099-05-01T10:00:00Z') });
+    legacyApiClient.getAssistenciesXlsx.mockResolvedValue([row('100', { estat: 'No vinc', instant: '09/05/2099 12:00:00' })]);
+
+    await strategy.syncAll(subscriber, [event]);
+
+    expect((await findRow(event, person))?.status).toBe(AttendanceStatus.NO_VAIG);
+  });
+
+  describe('an ASSISTIT marked in MuixerApp is never changed', () => {
+    const respondedAt = new Date('2099-05-10T17:30:00Z');
+
+    const saveAttended = async () => {
+      const event = await saveEvent();
+      const person = await savePerson('100');
+      await db.dataSource
+        .getRepository(Attendance)
+        .save({ event, person, status: AttendanceStatus.ASSISTIT, respondedAt, notes: null, lastSyncedAt: null });
+      const before = await findRow(event, person);
+      return { event, person, before: before! };
+    };
+
+    const expectUntouched = async (event: Event, person: Person, before: Attendance) => {
+      const after = await findRow(event, person);
+      expect(after).toMatchObject({
+        status: AttendanceStatus.ASSISTIT,
+        respondedAt,
+        notes: null,
+        lastSyncedAt: null,
+      });
+      expect(after?.updatedAt).toEqual(before.updatedAt);
+    };
+
+    it.each([
+      ['blank', { estat: null, instant: null }],
+      ['Vinc', { estat: 'Vinc', instant: '01/05/2099 10:00:00' }],
+      ['Potser', { estat: 'Potser', instant: '01/05/2099 10:00:00' }],
+      ['No vinc', { estat: 'No vinc', instant: '09/05/2099 22:00:00', notes: 'No puc' }],
+    ])('when the legacy answer is %s', async (_label, legacy) => {
+      const { event, person, before } = await saveAttended();
+      legacyApiClient.getAssistenciesXlsx.mockResolvedValue([row('100', legacy)]);
+
+      await strategy.syncAll(subscriber, [event]);
+
+      await expectUntouched(event, person, before);
+    });
+
+    it.each([
+      ['blank', { estat: null, instant: null }],
+      ['No vinc', { estat: 'No vinc', instant: '09/05/2099 22:00:00' }],
+    ])('even for a check-in that lands after the sync read the event (legacy %s)', async (_label, legacy) => {
+      const { event, person, before } = await saveAttended();
+      legacyApiClient.getAssistenciesXlsx.mockResolvedValue([row('100', legacy)]);
+      // The sync read the event before the tablet check-in was written.
+      jest
+        .spyOn(strategy as unknown as { findAttendedPersonIds: () => Promise<Set<string>> }, 'findAttendedPersonIds')
+        .mockResolvedValueOnce(new Set());
+
+      await strategy.syncAll(subscriber, [event]);
+
+      await expectUntouched(event, person, before);
+    });
+  });
 });

@@ -116,7 +116,8 @@ Les etiquetes no es perden mai en importar. Les podeu treballar tranquil·lament
 - **Persones eliminades al Dashboard.** Si elimineu una persona que encara és a l'app antiga, la importació següent la torna a crear.
 - **Persones provisionals duplicades.** Si una persona provisional del Dashboard després s'apunta a l'app antiga, acabarà duplicada: MuixerApp no les lliga soles. Aviseu qui administra l'app.
 - **Respostes des del mòbil.** Per als events que vénen de l'app antiga, mana la resposta de l'app antiga. Una resposta donada a l'app del mòbil es pot perdre en la importació següent. Si a l'app antiga una resposta torna a estar en blanc, ací torna a «Pendent». Mentre hi haja importacions, la gent s'ha d'apuntar a l'app antiga.
-- **«Potser vinc».** En un assaig que encara no s'ha fet, «Potser vinc» de l'app antiga compta com «Ve». És l'única resposta afirmativa que l'app antiga ofereix abans d'un assaig. En una actuació, «Potser» queda com a «Pendent».
+- **«Potser vinc».** En un assaig, «Potser vinc» de l'app antiga compta com «Ve». És l'única resposta afirmativa que l'app antiga ofereix abans d'un assaig. En una actuació, «Potser» queda com a «Pendent».
+- **Qui ha vingut es marca només a MuixerApp.** De l'app antiga només s'importa qui pensa vindre, també després de l'event: una resposta de l'app antiga mai no marca ningú com a «Assistit». Una persona marcada com a «Assistit» a MuixerApp (tauleta o «Passa llista») no canvia amb cap importació, encara que a l'app antiga diga «No vinc» o no tinga resposta.
 - **Esperar.** La importació d'events pot tardar uns minuts. No tanqueu la pestanya mentre diu «Sincronitzant...».
 - **«Cancel·la».** «Cancel·la» només deixa de mostrar el progrés. Pot ser que la importació continue igualment. Espereu uns minuts abans de llançar-la una altra vegada.
 - **«Sincronitza tot».** El botó d'«Inici» només obri esta pantalla. No importa res per si sol.
