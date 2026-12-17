@@ -99,7 +99,10 @@
     }
 
     <!-- Stat cards -->
-    <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
+    <div class="grid grid-cols-2 gap-3" [class.lg:grid-cols-3]="!signedUpStat()" [class.lg:grid-cols-4]="signedUpStat()">
+      @if (signedUpStat(); as signedUp) {
+        <app-stat-card [label]="signedUp.label" [value]="signedUp.value" [icon]="DOMAIN_ICONS.PERSONA" accentClass="text-warning" />
+      }
       <app-stat-card
         [label]="mainStat()?.label ?? ''"
         [value]="mainStat()?.value ?? 0"

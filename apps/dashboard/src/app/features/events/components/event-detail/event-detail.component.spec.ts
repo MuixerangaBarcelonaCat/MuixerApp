@@ -465,6 +465,21 @@ describe('EventDetailComponent — tabbed sections', () => {
         expect(fixture.componentInstance.adultsCount()).toBe(2);
       });
 
+      it('shows the signed-up total (confirmed + arrived) from the event day on', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-07-22T10:00:00Z'));
+        const fixture = await setup({ attendanceSummary: { ...summary, confirmed: 5, attended: 2 } });
+        expect(fixture.componentInstance.signedUpStat()).toEqual({ label: 'Apuntats', value: 7 });
+        expect(fixture.componentInstance.mainStat()?.value).toBe(2);
+      });
+
+      it('has no signed-up card before the event day', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-07-21T10:00:00Z'));
+        const fixture = await setup({ attendanceSummary: summary });
+        expect(fixture.componentInstance.signedUpStat()).toBeNull();
+      });
+
       it('measures confirmations before the event day', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-07-21T10:00:00Z'));

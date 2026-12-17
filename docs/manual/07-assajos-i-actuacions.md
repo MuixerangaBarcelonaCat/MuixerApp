@@ -104,6 +104,8 @@ Botons:
 
 La primera targeta diu «Ve» abans del dia de l'event, i «Ha arribat» des del dia de l'event. Les altres dues són «Adults» i «Xicalla».
 
+El dia de l'event, abans que ningú passe llista, «Ha arribat» marca 0. Per això, des d'eixe dia i fins que acaba, apareix davant una targeta «Apuntats»: la gent que ha dit que vindrà més la que ja ha arribat.
+
 ### Pestanyes
 
 L'event té quatre pestanyes: «Resum», «Pinyes i Figures», «Assistència» i «Participació». **En obrir un event, s'obri «Pinyes i Figures».**
