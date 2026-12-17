@@ -135,6 +135,16 @@ export class EventDetailComponent implements OnInit, OnDestroy {
     };
   });
 
+  /**
+   * From the event day until it is over the main card counts arrivals, which is 0 until the roll call starts.
+   * This card keeps the people who answered «Vinc» (still to arrive) plus those already here visible.
+   */
+  signedUpStat = computed(() => {
+    const ev = this.event();
+    if (!ev || !this.arrivals() || this.isPast()) return null;
+    return { label: 'Apuntats', value: ev.attendanceSummary.confirmed + ev.attendanceSummary.attended };
+  });
+
   attendanceRatio = computed(() => {
     const ev = this.event();
     if (!ev || ev.attendanceSummary.total === 0) return 0;
