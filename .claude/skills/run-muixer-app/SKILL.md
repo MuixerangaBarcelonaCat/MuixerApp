@@ -13,7 +13,7 @@ Paths are relative to the repo root. Stack: Postgres (Docker) + API `:3000` + da
 pnpm run dev:up                 # Postgres + API + dashboard + PWA; waits until ready, logs in tmp/dev-logs/
 pnpm run dev:up api dashboard   # only some apps
 ```
-Idempotent: skips apps already listening. Migrations auto-run on API boot. Dev DB already holds synced data (337 persons).
+Idempotent: skips apps already listening. Migrations auto-run on API boot. Dev DB already holds synced data.
 
 ## Drive + screenshot
 ```bash
@@ -24,7 +24,7 @@ Logs in once via UI, navigates client-side, prints final URL + first heading, sa
 
 ## Test
 ```bash
-npx nx test api --testFile=apps/api/src/modules/person/person.service.spec.ts   # 47 pass
+npx nx test api --testFile=apps/api/src/modules/person/person.service.spec.ts
 ```
 Others: `nx test dashboard|pwa`, `pnpm run ci:local`, Playwright suites in `apps/*-e2e` (see `docs/AUDIT_SUITE.md`).
 
@@ -35,7 +35,7 @@ Others: `nx test dashboard|pwa`, `pnpm run ci:local`, Playwright suites in `apps
 - Plain `nx serve api` (watch mode) crash-looped here: Nest restarts every ~1s, port 3000 never opens. Use `--no-watch`.
 - `--no-watch` never reloads: after editing API code, kill and restart it. A stale process on :3000 serves old `dist/apps/api/main.js` (check `lsof -nP -iTCP:3000 -sTCP:LISTEN`).
 - Access token is memory-only and the refresh cookie is single-use: a page reload (`page.goto`) after login logs you out. The driver navigates via `history.pushState` + `popstate`; do the same in custom scripts.
-- Auth endpoints throttled 10 req/60s: log in once per run, not per route.
+- Log in once per run, not per route (the refresh cookie is single-use; see above). Rate limits live only in Caddy (pre/prod), so local dev is not throttled.
 - `POST /api/auth/login` requires `clientType` (`dashboard`|`pwa`) in the body, else 400.
 - Login selectors are `input[type="email"]`/`input[type="password"]` (`formcontrolname` sits on the `<lib-input>` wrapper).
 - PWA viewport is 390x844 in the driver; dashboard 1440x900.
