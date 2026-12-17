@@ -75,7 +75,12 @@ scripts/migrate-pre-to-dev.sh
 HANDOFF.md
 
 # -- Claude ──────────────────────────────────────────────
-.claude
+# Shared harness is versioned; personal settings and worktrees stay local.
+.claude/*
+!.claude/settings.json
+!.claude/launch.json
+!.claude/hooks/
+!.claude/skills/
 
 # -- Gemini ──────────────────────────────────────────────
 .gem/
