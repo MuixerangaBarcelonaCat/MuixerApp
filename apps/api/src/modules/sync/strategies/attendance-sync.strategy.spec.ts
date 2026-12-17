@@ -372,7 +372,9 @@ describe('AttendanceSyncStrategy', () => {
         await strategy.syncAll({ next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>, [makeEvent()]);
 
         const [, , options] = mockQueryBuilder.orUpdate.mock.calls[0];
-        expect(options.overwriteCondition.parameters).toEqual({ attended: AttendanceStatus.ASSISTIT });
+        expect(options.overwriteCondition.parameters).toEqual(
+          expect.objectContaining({ attended: AttendanceStatus.ASSISTIT }),
+        );
       });
     });
 

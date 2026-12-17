@@ -132,6 +132,24 @@ notes porten `status <> 'ASSISTIT'`, de manera que un check-in que arriba mentre
 es trepitja. Les files `ASSISTIT` importades abans d'aquest canvi (amb el mapping antic, on un «Vinc» o
 «Potser» d'un event passat es convertia en `ASSISTIT`) també queden congelades.
 
+**Una resposta canviada a MuixerApp es respecta:** el legacy recull les respostes dels membres, però
+els tècnics també en canvien a MuixerApp (el «No ve» de passa llista, respostes en nom d'algú). Una
+fila és de MuixerApp si `lastSyncedAt` és nul o `respondedAt > lastSyncedAt`: les escriptures de l'app
+posen `respondedAt` a l'hora actual i no toquen `lastSyncedAt`, mentre que la sync posa `respondedAt` a
+l'instant del legacy, sempre anterior a l'hora de la sync. Per a eixes files:
+
+| Cas | Resultat |
+|---|---|
+| Resposta en blanc al legacy | Es manté la de MuixerApp (no es torna a `PENDENT`) |
+| Resposta del legacy més antiga | Es manté la de MuixerApp |
+| Resposta del legacy més nova, i la de MuixerApp és d'abans de l'inici de l'event | Mana el legacy; la fila torna a ser del legacy |
+| Resposta de MuixerApp feta des de l'inici de l'event (passa llista) | Es manté sempre |
+| Fila sense resposta (`respondedAt` nul: només una nota) | Mana el legacy |
+
+Tota la condició és a la base de dades (l'`ON CONFLICT DO UPDATE ... WHERE` i el `WHERE` del reset a
+`PENDENT`), de manera que una resposta feta a MuixerApp mentre la sync corre també es respecta. Una fila
+que es manté no es toca gens (ni `lastSyncedAt`), i per això continua sent de MuixerApp a la sync següent.
+
 Una resposta `PENDENT` sense `Instant` (algú que no ha respost mai) **no es desa**: no tindre fila
 equival a `PENDENT` (vegeu l'invariant 11 de [[DATA_MODEL]]).
 
@@ -223,9 +241,8 @@ Els usuaris amb rol `ADMIN` o `TECNIC` podran:
 - **Editar notes** per a cada assistent.
 - **Veure la llista de confirmats** per planificar les pinyes i figures amb les persones que se sap que assistiran.
 
-**Regla de protecció vs. sync:** quan un admin edita manualment un registre, s'activarà
-una flag `manuallyOverridden = true` a `Attendance`. El sync respectarà aquesta flag i **no
-sobreescriurà** l'estat editat manualment en re-sincronitzacions posteriors.
+**Regla de protecció vs. sync:** no hi ha cap flag; la sync deduïx qui ha fet l'últim canvi a partir
+de `respondedAt` i `lastSyncedAt` (vegeu «Una resposta canviada a MuixerApp es respecta» al §2).
 
 ### 7.2 PWA — Membres de la colla
 

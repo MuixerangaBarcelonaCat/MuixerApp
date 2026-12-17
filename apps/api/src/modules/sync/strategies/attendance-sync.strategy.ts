@@ -13,8 +13,31 @@ import { zonedTimeToUtc } from '../../../common/utils/date.util';
 
 const LATE_CANCEL_WINDOW_MS = 6 * 60 * 60 * 1000; // 6 hours in ms
 
-/** Conflict-update guard: the existing row (the INSERT target) is not ASSISTIT. */
-const ATTENDANCE_NOT_ATTENDED_SQL = '"attendances"."status" <> :attended';
+/**
+ * The legacy may write over a row freely when the row has no answer (`respondedAt` null: a note
+ * only, or cleared) or when its last answer came from the sync (`respondedAt` ≤ `lastSyncedAt`).
+ * Any other row was last answered in MuixerApp: app writes set `respondedAt` to now and never
+ * touch `lastSyncedAt`, while the sync sets `respondedAt` to the legacy instant (always before
+ * the sync time). `prefix` qualifies the columns (the ON CONFLICT target needs the table name).
+ */
+const legacyMayWriteSql = (prefix = '') =>
+  `(${prefix}"respondedAt" IS NULL OR coalesce(${prefix}"respondedAt" <= ${prefix}"lastSyncedAt", false))`;
+
+/**
+ * Conflict-update guard, evaluated against the existing row (the INSERT target), so a write from
+ * MuixerApp that lands while the sync runs is respected too:
+ * - an ASSISTIT is never touched;
+ * - a row the legacy may write (see `legacyMayWriteSql`) takes the legacy answer;
+ * - a MuixerApp answer only gives way to a newer legacy answer, and only when it was given before
+ *   the event started: from the start on, MuixerApp's answer is the roll call («No ve») and wins.
+ */
+const UPSERT_GUARD_SQL =
+  `"attendances"."status" <> :attended AND (${legacyMayWriteSql('"attendances".')}` +
+  ` OR (coalesce(EXCLUDED."respondedAt" > "attendances"."respondedAt", false)` +
+  ` AND "attendances"."respondedAt" < :eventStart))`;
+
+/** Stands in for an event with no computable start: no roll-call lock. */
+const NO_EVENT_START = new Date('9999-12-31T00:00:00Z');
 
 interface AttendanceWrite {
   person: { id: string };
@@ -199,7 +222,8 @@ export class AttendanceSyncStrategy {
 
     const attendanceBatch = Array.from(attendanceMap.values());
 
-    await this.upsertUnlessAttended(attendanceBatch);
+    const eventStartMs = this.getEventStartMs(event);
+    await this.upsertGuarded(attendanceBatch, eventStartMs === null ? NO_EVENT_START : new Date(eventStartMs));
     await this.clearAnswers(event.id, [...clearedPersonIds], syncTimestamp);
 
     const matched = attendanceBatch.length;
@@ -209,10 +233,11 @@ export class AttendanceSyncStrategy {
   }
 
   /**
-   * Batch insert-or-update in one query. The conflict update skips rows already ASSISTIT, so a
-   * check-in written after `findAttendedPersonIds` read the event is not overwritten either.
+   * Batch insert-or-update in one query. The conflict update only applies where `UPSERT_GUARD_SQL`
+   * allows it, so ASSISTIT rows and answers given in MuixerApp are decided in the database, not
+   * on a read taken before the write.
    */
-  private async upsertUnlessAttended(batch: AttendanceWrite[]): Promise<void> {
+  private async upsertGuarded(batch: AttendanceWrite[], eventStart: Date): Promise<void> {
     if (batch.length === 0) return;
     await this.attendanceRepository
       .createQueryBuilder()
@@ -220,7 +245,10 @@ export class AttendanceSyncStrategy {
       .into(Attendance)
       .values(batch)
       .orUpdate(['status', 'respondedAt', 'lastSyncedAt'], ['personId', 'eventId'], {
-        overwriteCondition: { where: ATTENDANCE_NOT_ATTENDED_SQL, parameters: { attended: AttendanceStatus.ASSISTIT } },
+        overwriteCondition: {
+          where: UPSERT_GUARD_SQL,
+          parameters: { attended: AttendanceStatus.ASSISTIT, eventStart },
+        },
       })
       .execute();
   }
@@ -235,7 +263,8 @@ export class AttendanceSyncStrategy {
 
   /**
    * An answer cleared back to blank in the legacy app resets the local row to PENDENT. Rows are
-   * only updated, never created, and their notes are kept.
+   * only updated, never created, and their notes are kept. A blank legacy answer never clears an
+   * ASSISTIT nor an answer given in MuixerApp.
    */
   private async clearAnswers(eventId: string, personIds: string[], syncTimestamp: Date): Promise<void> {
     if (personIds.length === 0) return;
@@ -243,7 +272,7 @@ export class AttendanceSyncStrategy {
       .createQueryBuilder()
       .update(Attendance)
       .set({ status: AttendanceStatus.PENDENT, respondedAt: null, lastSyncedAt: syncTimestamp })
-      .where('"eventId" = :eventId AND "personId" IN (:...personIds) AND status <> :attended', {
+      .where(`"eventId" = :eventId AND "personId" IN (:...personIds) AND status <> :attended AND ${legacyMayWriteSql()}`, {
         eventId,
         personIds,
         attended: AttendanceStatus.ASSISTIT,
