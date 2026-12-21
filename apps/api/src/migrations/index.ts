@@ -68,6 +68,7 @@ import { AddRefreshTokenUserAgent1786800000000 } from './1786800000000-AddRefres
 import { AddPushSubscriptionTestedAudit1787000000000 } from './1787000000000-AddPushSubscriptionTestedAudit';
 import { AddUserPwaInstalledAt1787100000000 } from './1787100000000-AddUserPwaInstalledAt';
 import { AddPersonDeletedAudit1787200000000 } from './1787200000000-AddPersonDeletedAudit';
+import { ImportPersonGenders1787500000000 } from './1787500000000-ImportPersonGenders';
 import { AddRevisionCounters1787300000000 } from './1787300000000-AddRevisionCounters';
 
 export const migrations: (new () => MigrationInterface)[] = [
@@ -141,4 +142,5 @@ export const migrations: (new () => MigrationInterface)[] = [
   AddUserPwaInstalledAt1787100000000,
   AddPersonDeletedAudit1787200000000,
   AddRevisionCounters1787300000000,
+  ImportPersonGenders1787500000000,
 ];
