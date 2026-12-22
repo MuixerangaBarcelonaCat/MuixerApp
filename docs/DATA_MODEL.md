@@ -119,7 +119,7 @@ NodeAssignment >── EventSegment         : FK denormalitzada per validar unic
 
 <!-- BEGIN:AUTO — generat per scripts/generate-data-model.mjs, no editar a mà -->
 
-> Generat el 2026-11-23 des de les entitats TypeORM amb `pnpm run docs:model`.
+> Generat el 2026-12-15 des de les entitats TypeORM amb `pnpm run docs:model`.
 > **24 entitats.** No editar a mà: canvia l'entitat i torna a executar l'script.
 
 ### Resum
@@ -128,7 +128,7 @@ NodeAssignment >── EventSegment         : FK denormalitzada per validar unic
 |-------|---------|------:|
 | `attendances` | `Attendance` | 10 |
 | `audit_logs` | `AuditLog` | 8 |
-| `colla_settings` | `CollaSettingsEntity` | 20 |
+| `colla_settings` | `CollaSettingsEntity` | 22 |
 | `composition_entries` | `CompositionEntry` | 13 |
 | `compositions` | `Composition` | 6 |
 | `event_segments` | `EventSegment` | 13 |
@@ -235,6 +235,8 @@ Definició: [`apps/api/src/modules/colla-settings/colla-settings.entity.ts`](../
 | `defaultTagId` | `uuid` | `string` | sí | — |
 | `defaultTag` | `relation` | `Tag` | sí | ManyToOne → `Tag`, onDelete SET NULL |
 | `majorityAge` | `int` | `number` | no | — |
+| `absenceStreakRehearsals` | `int` | `number` | no | default `5` |
+| `absenceStreakPerformances` | `int` | `number` | no | default `2` |
 | `rehearsalDefaultTitle` | `varchar` | `string` | no | — |
 | `rehearsalDefaultStartTime` | `varchar` | `string` | sí | — |
 | `rehearsalDefaultLocation` | `varchar` | `string` | no | — |

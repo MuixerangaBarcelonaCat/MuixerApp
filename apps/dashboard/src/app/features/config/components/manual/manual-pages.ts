@@ -28,6 +28,7 @@ export const MANUAL_PAGES: readonly ManualPage[] = [
   { slug: '15-distribucio-i-nodes-extra', title: 'Distribució i nodes extra', group: 'Preparar un event' },
   { slug: '16-previsualitza-i-projeccio', title: 'Previsualitza i projecció', group: 'Preparar un event' },
   { slug: '17-participacio', title: 'Participació', group: 'Preparar un event' },
+  { slug: '22-estadistiques', title: 'Estadístiques', group: 'Preparar un event' },
   { slug: '18-comunicacio', title: 'Comunicació', group: 'Altres' },
   { slug: '19-pwa', title: "L'app dels membres (PWA)", group: 'Altres' },
   { slug: '20-preguntes-frequents', title: 'Preguntes freqüents', group: 'Altres' },
