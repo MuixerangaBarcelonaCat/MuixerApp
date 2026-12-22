@@ -44,6 +44,7 @@ export class UserController {
   @ApiOperation({ summary: 'Crea un usuari TECHNICAL/ADMIN amb contrasenya' })
   @ApiResponse({ status: 201, description: 'Usuari creat correctament' })
   @ApiResponse({ status: 400, description: 'Dades invàlides' })
+  @ApiResponse({ status: 403, description: 'Solament un ADMIN pot crear o millorar un compte ADMIN' })
   @ApiResponse({ status: 409, description: 'Email ja existeix' })
   createUser(
     @Body() dto: CreateUserDto,
@@ -58,8 +59,12 @@ export class UserController {
   })
   @ApiResponse({ status: 201, description: "Enllaç d'invitació generat" })
   @ApiResponse({ status: 400, description: "La persona no existeix o ja té un compte actiu" })
-  createInviteLink(@Body() dto: CreateInviteLinkDto): Promise<InviteLinkResponseDto> {
-    return this.userService.createOrRefreshInviteLink(dto.personId);
+  @ApiResponse({ status: 403, description: "Solament un ADMIN pot generar l'enllaç d'un compte ADMIN" })
+  createInviteLink(
+    @Body() dto: CreateInviteLinkDto,
+    @CurrentUser() actor: JwtPayload,
+  ): Promise<InviteLinkResponseDto> {
+    return this.userService.createOrRefreshInviteLink(dto.personId, actor.role);
   }
 
   @Get()

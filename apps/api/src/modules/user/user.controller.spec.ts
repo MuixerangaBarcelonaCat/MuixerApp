@@ -65,9 +65,9 @@ describe('UserController', () => {
     service.createOrRefreshInviteLink.mockResolvedValue(inviteResponse);
     const dto = { personId: 'person-1' };
 
-    const result = await controller.createInviteLink(dto as never);
+    const result = await controller.createInviteLink(dto as never, { sub: 'actor-1', role: UserRole.TECHNICAL } as never);
 
-    expect(service.createOrRefreshInviteLink).toHaveBeenCalledWith('person-1');
+    expect(service.createOrRefreshInviteLink).toHaveBeenCalledWith('person-1', UserRole.TECHNICAL);
     expect(result).toEqual(inviteResponse);
   });
 

@@ -65,7 +65,7 @@ Què **sí** pot fer un tècnic per ajudar-lo:
 
 **Important — si un membre JA actiu ha perdut l'accés del tot (mòbil perdut, no recorda ni el correu):** el tècnic li diu quin correu té al compte i, si cal, l'hi canvia per un al qual sí puga accedir; a partir d'ací, "Heu oblidat la contrasenya?". Que la persona s'el canvie ella mateixa segueix requerint la contrasenya actual.
 
-**Qui pot veure/reenviar l'enllaç d'invitació d'una persona:** només ADMIN/TECHNICAL des del Dashboard (fitxa de la persona). El sistema no l'envia mai automàticament — sempre passa per una persona real que el reenvia a mà, per això no cal tindre un email configurat per a cada membre per activar el compte.
+**Qui pot veure/reenviar l'enllaç d'invitació d'una persona:** només ADMIN/TECHNICAL des del Dashboard (fitxa de la persona). Si el compte és ADMIN, només un altre ADMIN pot generar-lo. El sistema no l'envia mai automàticament — sempre passa per una persona real que el reenvia a mà, per això no cal tindre un email configurat per a cada membre per activar el compte.
 
 ---
 
@@ -223,6 +223,7 @@ POST /users/invite-link             →     UserController.createInviteLink()
                                           │   (email: null, isActive: false, role: MEMBER)
                                           │   i degrada el delegat primari si n'hi ha
                                           ├─ person.user actiu? → 400 (ja té compte)
+                                          ├─ compte ADMIN i qui ho demana no ho és? → 403
                                           ├─ genera token (randomBytes) + SHA-256 hash
                                           ├─ inviteExpiresAt = now + INVITE_TOKEN_TTL_HOURS
                                     ←     { inviteUrl, expiresAt }

@@ -244,7 +244,7 @@ export class UserService {
    * the token, which is what lets the dashboard button stay enabled instead of
    * graying out after first use.
    */
-  async createOrRefreshInviteLink(personId: string): Promise<InviteLinkResponseDto> {
+  async createOrRefreshInviteLink(personId: string, actorRole: UserRole): Promise<InviteLinkResponseDto> {
     const person = await this.personRepository.findOne({
       where: { id: personId },
       relations: ['user'],
@@ -266,6 +266,11 @@ export class UserService {
       });
     } else if (person.user.isActive) {
       throw new BadRequestException('Aquesta persona ja té un compte actiu');
+    } else if (person.user.role === UserRole.ADMIN && actorRole !== UserRole.ADMIN) {
+      // The raw link lets whoever holds it set the password and keep the account's role.
+      throw new ForbiddenException(
+        'Solament un administrador pot modificar un compte ADMIN',
+      );
     } else {
       user = person.user;
     }
@@ -317,8 +322,6 @@ export class UserService {
       );
     }
 
-    this.assertCanAssignRole(actorRole, UserRole.MEMBER, dto.role);
-
     const existingUser = await this.userRepository.findOne({
       where: { email: dto.email },
       relations: ['person'],
@@ -329,6 +332,8 @@ export class UserService {
     if (existingUser && existingUser.passwordHash) {
       throw new ConflictException('Ja existeix un usuari amb aquest email');
     }
+
+    this.assertCanAssignRole(actorRole, existingUser?.role ?? UserRole.MEMBER, dto.role);
 
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
 
