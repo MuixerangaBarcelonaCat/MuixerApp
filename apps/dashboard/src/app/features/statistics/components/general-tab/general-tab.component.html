@@ -1,0 +1,233 @@
+<ng-template #info let-text>
+  <span
+    class="tooltip tooltip-left ml-auto cursor-help text-base-content/60"
+    tabindex="0"
+    role="note"
+    [attr.data-tip]="text"
+    [attr.aria-label]="text"
+  >
+    <lucide-icon [img]="InfoIcon" [size]="14" aria-hidden="true" />
+  </span>
+</ng-template>
+
+@if (overview.error()) {
+  <lib-alert variant="error"
+    >No s'ha pogut carregar el resum general.</lib-alert
+  >
+} @else if (data()) {
+  <div class="flex flex-col gap-4">
+    <div data-testid="general-chart" [class.opacity-60]="timelineLoading()">
+      <lib-card title="Assistents per event">
+        <div class="mb-2 flex items-center gap-2">
+          <app-scope-pager
+            [seasons]="seasons()"
+            [value]="timelinePagerValue()"
+            [showTotal]="false"
+            (valueChange)="setScope(timelineScope, $event)"
+          />
+          <ng-container
+            *ngTemplateOutlet="
+              info;
+              context: {
+                $implicit:
+                  'Cada barra són les persones que han assistit a un event; la línia és la mitjana acumulada dels events anteriors del mateix tipus dins de la temporada. Passeu el punter per veure la data i la mitjana.',
+              }
+            "
+          />
+        </div>
+        @if (timelineData()?.events?.length) {
+          <app-event-timeline-chart
+            [points]="timeline()"
+            averageLabel="Mitjana acumulada de la temporada"
+          />
+        } @else {
+          <lib-empty-state message="No hi ha events en esta temporada." />
+        }
+      </lib-card>
+    </div>
+
+    <div class="flex items-center gap-2" data-testid="charts-pager">
+      <app-scope-pager
+        [seasons]="seasons()"
+        [value]="chartPagerValue()"
+        (valueChange)="setScope(chartScope, $event)"
+      />
+      <span class="text-xs text-base-content/60">{{
+        byMonth() ? 'Una barra per mes' : 'Una barra per temporada'
+      }}</span>
+    </div>
+
+    @if (points().length === 0) {
+      <lib-empty-state message="No hi ha assistències en este període." />
+    } @else {
+      <div
+        class="grid gap-4 md:grid-cols-2"
+        [class.opacity-60]="overview.isLoading()"
+      >
+        <div class="[&_.card]:h-full" data-testid="general-chart">
+          <lib-card title="Persones diferents que han assistit">
+            <app-statistics-bar-chart
+              [bars]="personsBars()"
+              [highlightLast]="false"
+              [emphasizeLast]="true"
+            />
+            <p
+              class="mt-2 flex items-center gap-3 text-xs text-base-content/60"
+            >
+              <span class="flex items-center gap-1"
+                ><span class="size-2.5 rounded-sm bg-primary"></span
+                >adults</span
+              >
+              <span class="flex items-center gap-1"
+                ><span class="size-2.5 rounded-sm bg-success"></span
+                >xicalla</span
+              >
+              <ng-container
+                *ngTemplateOutlet="info; context: { $implicit: personsHelp() }"
+              />
+            </p>
+            @if (netGrowth(); as growth) {
+              <p class="mt-1 text-xs text-base-content/60">{{ growth }}</p>
+            }
+          </lib-card>
+        </div>
+
+        <div class="[&_.card]:h-full" data-testid="general-chart">
+          <lib-card title="Mitjana per assaig i actuació">
+            <app-statistics-bar-chart
+              [bars]="attendeesBars()"
+              [grouped]="true"
+              [highlightLast]="false"
+            />
+            <p
+              class="mt-2 flex items-center gap-3 text-xs text-base-content/60"
+            >
+              <span class="flex items-center gap-1"
+                ><span class="size-2.5 rounded-sm bg-primary"></span
+                >assajos</span
+              >
+              <span class="flex items-center gap-1"
+                ><span class="size-2.5 rounded-sm bg-accent"></span
+                >actuacions</span
+              >
+              <ng-container
+                *ngTemplateOutlet="
+                  info;
+                  context: {
+                    $implicit:
+                      'Mitjana de persones que han assistit a cada assaig i a cada actuació.',
+                  }
+                "
+              />
+            </p>
+          </lib-card>
+        </div>
+
+        <div class="[&_.card]:h-full" data-testid="general-chart">
+          <lib-card title="% de resposta">
+            <app-statistics-bar-chart
+              [bars]="responseBars()"
+              [highlightLast]="false"
+              unit="%"
+              [max]="100"
+            />
+            <p class="mt-2 flex items-center text-xs text-base-content/60">
+              <ng-container
+                *ngTemplateOutlet="
+                  info;
+                  context: {
+                    $implicit:
+                      'Percentatge de tota la colla (les persones que ja hi eren i podien respondre) que ha respost als events del període.',
+                  }
+                "
+              />
+            </p>
+          </lib-card>
+        </div>
+
+        <div class="[&_.card]:h-full" data-testid="general-chart">
+          <lib-card title="Gènere">
+            <app-statistics-bar-chart
+              [bars]="genderCountBars()"
+              [highlightLast]="false"
+              [emphasizeLast]="true"
+            />
+            <p
+              class="mt-2 flex items-center gap-3 text-xs text-base-content/60"
+            >
+              @for (series of genderCountSeries(); track series.id) {
+                <span class="flex items-center gap-1"
+                  ><span class="size-2.5 rounded-sm" [class]="series.dot"></span
+                  >{{ series.label }}</span
+                >
+              }
+              <ng-container
+                *ngTemplateOutlet="
+                  info;
+                  context: {
+                    $implicit:
+                      'Persones diferents que han assistit, repartides per gènere. «No informat» són les que no tenen el gènere indicat a la fitxa. Passeu el punter per damunt d\'una barra per veure les xifres.',
+                  }
+                "
+              />
+            </p>
+            @if (unknownGenderHint()) {
+              <p class="mt-1 text-xs text-base-content/60">
+                {{ unknownGenderHintText }}
+              </p>
+            }
+          </lib-card>
+        </div>
+      </div>
+    }
+  </div>
+} @else {
+  <div
+    class="flex justify-center py-8"
+    role="status"
+    aria-label="S'està carregant el resum general"
+  >
+    <span class="loading loading-spinner"></span>
+  </div>
+}
+
+<section class="mt-4" aria-label="Rànquings" data-testid="rankings">
+  <div class="grid gap-4 md:grid-cols-2">
+    @if (personsRankings.error()) {
+      <lib-alert variant="error"
+        >No s'han pogut carregar els rànquings de persones.</lib-alert
+      >
+    } @else {
+      <app-ranking-card
+        title="Persones amb més assistències"
+        searchLabel="Cerca persones"
+        [rows]="rankingPersons()"
+        [seasons]="seasons()"
+        [scope]="personsPagerValue()"
+        [loading]="personsRankings.isLoading()"
+        (scopeChange)="setScope(personsScope, $event)"
+      />
+    }
+    @if (figuresRankings.error()) {
+      <lib-alert variant="error"
+        >No s'han pogut carregar els rànquings de figures.</lib-alert
+      >
+    } @else {
+      <app-ranking-card
+        title="Figures més fetes"
+        searchLabel="Cerca figures"
+        [rows]="rankingFigures()"
+        [tabs]="figureTypeTabs"
+        [activeTab]="figuresType()"
+        [subTabs]="figureHeightTabs"
+        [activeSubTab]="figuresHeight()"
+        [seasons]="seasons()"
+        [scope]="figuresPagerValue()"
+        [loading]="figuresRankings.isLoading()"
+        (tabChange)="onFiguresType($event)"
+        (subTabChange)="onFiguresHeight($event)"
+        (scopeChange)="setScope(figuresScope, $event)"
+      />
+    }
+  </div>
+</section>

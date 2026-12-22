@@ -1,0 +1,47 @@
+import { Test } from '@nestjs/testing';
+import { UserRole } from '@muixer/shared';
+import { ROLES_KEY } from '../auth/constants/auth.constants';
+import { StatisticsController } from './statistics.controller';
+import { StatisticsService } from './statistics.service';
+
+describe('StatisticsController', () => {
+  let controller: StatisticsController;
+  let service: Record<'getOverview' | 'getPersons' | 'getPersonDetail' | 'getFigures' | 'getFigureDetail' | 'getDirections' | 'getEvents' | 'getEventStatistics' | 'getRankings', jest.Mock>;
+
+  beforeEach(async () => {
+    service = { getOverview: jest.fn().mockResolvedValue({}), getPersons: jest.fn().mockResolvedValue({}),
+      getPersonDetail: jest.fn().mockResolvedValue({}), getFigures: jest.fn().mockResolvedValue([]),
+      getFigureDetail: jest.fn().mockResolvedValue({}), getDirections: jest.fn().mockResolvedValue({ persons: [], entries: [] }),
+      getEvents: jest.fn().mockResolvedValue([]), getEventStatistics: jest.fn().mockResolvedValue({}),
+      getRankings: jest.fn().mockResolvedValue({}),
+    };
+    const module = await Test.createTestingModule({
+      controllers: [StatisticsController],
+      providers: [{ provide: StatisticsService, useValue: service }],
+    }).compile();
+    controller = module.get(StatisticsController);
+  });
+
+  it('is restricted to TECHNICAL and ADMIN', () => {
+    expect(Reflect.getMetadata(ROLES_KEY, StatisticsController)).toEqual([UserRole.TECHNICAL, UserRole.ADMIN]);
+  });
+
+  it('passes the overview filter through to the service', async () => {
+    await controller.getOverview({ seasonId: 's1' });
+    expect(service.getOverview).toHaveBeenCalledWith({ seasonId: 's1' });
+  });
+
+  it('passes the rankings filter through to the service', async () => {
+    await controller.getRankings({ seasonId: 's1' });
+    expect(service.getRankings).toHaveBeenCalledWith({ seasonId: 's1' });
+  });
+
+  it('no longer exposes the data-quality endpoint', () => {
+    expect('getDataQuality' in controller).toBe(false);
+  });
+
+  it('no longer exposes the positions endpoints', () => {
+    expect('getPositions' in controller).toBe(false);
+    expect('getTemplatePersons' in controller).toBe(false);
+  });
+});

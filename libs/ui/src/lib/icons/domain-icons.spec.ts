@@ -1,5 +1,5 @@
 import { ArrowRightToLine, Shirt, SlidersHorizontal } from 'lucide-angular';
-import { DOMAIN_ICONS } from './domain-icons';
+import { DOMAIN_ICONS, ICON_ESTADISTIQUES } from './domain-icons';
 
 describe('DOMAIN_ICONS', () => {
   // The cordó obert is the last person of the rengla, holding the whole row tight against the
@@ -14,5 +14,9 @@ describe('DOMAIN_ICONS', () => {
 
   it('uses SlidersHorizontal for the colla settings', () => {
     expect(DOMAIN_ICONS.COLLA_SETTINGS).toBe(SlidersHorizontal);
+  });
+
+  it('uses ChartColumn for the statistics page', () => {
+    expect(ICON_ESTADISTIQUES).toBe('ChartColumn');
   });
 });

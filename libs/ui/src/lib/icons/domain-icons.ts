@@ -44,6 +44,9 @@ export const ICON_ACTUACIO = 'Star' as const;
 export const ICON_COMUNICACIO = 'Megaphone' as const;
 export const ICON_NOTICIA = 'Newspaper' as const;
 
+// Statistics
+export const ICON_ESTADISTIQUES = 'ChartColumn' as const;
+
 // People
 export const ICON_PERSONA = 'Users' as const;
 export const ICON_XICALLA = 'Baby' as const;

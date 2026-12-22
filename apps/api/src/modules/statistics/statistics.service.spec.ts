@@ -1,0 +1,487 @@
+
+import {
+  Gender,
+  AttendanceStatus,
+  EventType,
+  FigureMode,
+  FigureZone,
+  StatisticsAttendance,
+  StatisticsFact,
+} from '@muixer/shared';
+import {
+  StatisticsFactsRepository,
+  StatisticsRange,
+} from './statistics-facts.repository';
+import { StatisticsService } from './statistics.service';
+import { CollaSettingsService } from '../colla-settings/colla-settings.service';
+import { CollaSettingsStub } from '../colla-settings/colla-settings.stub';
+
+const range: StatisticsRange = {
+  from: '2026-09-01',
+  to: '2026-12-13',
+  today: '2026-12-14',
+};
+
+const attendance = (
+  personId: string,
+  eventId: string,
+  status: AttendanceStatus,
+): StatisticsAttendance => ({
+  personId,
+  eventId,
+  eventType: EventType.ASSAIG,
+  eventDate: '2026-10-01',
+  status,
+});
+
+const fact = (over: Partial<StatisticsFact>): StatisticsFact => ({
+  personId: 'p1',
+  eventId: 'e1',
+  eventType: EventType.ASSAIG,
+  eventDate: '2026-10-01',
+  segmentId: 's1',
+  instanceId: 'i1',
+  templateId: 't1',
+  templateName: 'Pilar',
+  zone: FigureZone.PINYA,
+  positionType: 'vent',
+  z: 0,
+  isAdHoc: false,
+  figureMode: FigureMode.COMPLETA,
+  attendanceStatus: AttendanceStatus.ASSISTIT,
+  ...over,
+});
+
+const attendances = (
+  personId: string,
+  attended: number,
+  total: number,
+): StatisticsAttendance[] =>
+  Array.from({ length: total }, (_, i) =>
+    attendance(
+      personId,
+      `${personId}-e${i}`,
+      i < attended ? AttendanceStatus.ASSISTIT : AttendanceStatus.NO_VAIG,
+    ),
+  );
+
+describe('StatisticsService', () => {
+  let repo: jest.Mocked<
+    Pick<
+      StatisticsFactsRepository,
+      | 'resolveRange'
+      | 'findFacts'
+      | 'findAttendances'
+      | 'findEventResponses'
+      | 'findPopulation'
+      | 'findPersonSummaries'
+    | 'findTopFloorChildren'
+      | 'findListPersons'
+      | 'findStreakCandidates'
+      | 'findStreakAttendances'
+      | 'findRecentAttendances'
+      | 'findLastAttendanceDates'
+      | 'findFirstAttendanceDates'
+      | 'findXicallaPersonIds'
+      | 'findSeasonBuckets'
+      | 'findEventsInRange'
+      | 'findEvent'
+      | 'findEventStatuses'
+      | 'findEventFacts'
+      | 'findHistoryFacts'
+      | 'findEventNodes'
+      | 'findEventSegments'
+      | 'findSegmentsOfEvents'
+      | 'findPreviousEventCounts'
+      | 'findTemplateHeights'
+      | 'findPersonGenders'
+    >
+  >;
+  let service: StatisticsService;
+  let settings: CollaSettingsStub;
+
+  beforeEach(() => {
+    repo = {
+      resolveRange: jest.fn().mockResolvedValue(range),
+      findFacts: jest.fn().mockResolvedValue([]),
+      findAttendances: jest.fn().mockResolvedValue([]),
+      findEventResponses: jest.fn().mockResolvedValue([]),
+      findPopulation: jest.fn().mockResolvedValue([]),
+      findTopFloorChildren: jest.fn().mockResolvedValue([]),
+    findPersonSummaries: jest
+        .fn()
+        .mockResolvedValue(
+          new Map([
+            ['p1', { alias: 'Pep', isActive: true, isProvisional: false }],
+          ]),
+        ),
+      findListPersons: jest.fn().mockResolvedValue([]),
+      findStreakCandidates: jest.fn().mockResolvedValue([]),
+      findStreakAttendances: jest.fn().mockResolvedValue([]),
+      findRecentAttendances: jest.fn().mockResolvedValue([]),
+      findLastAttendanceDates: jest.fn().mockResolvedValue(new Map()),
+      findFirstAttendanceDates: jest.fn().mockResolvedValue(new Map()),
+      findXicallaPersonIds: jest.fn().mockResolvedValue(new Set()),
+      findSeasonBuckets: jest.fn().mockResolvedValue([]),
+      findEventsInRange: jest.fn().mockResolvedValue([]),
+      findEvent: jest.fn().mockResolvedValue(null),
+      findEventStatuses: jest.fn().mockResolvedValue([]),
+      findEventFacts: jest.fn().mockResolvedValue([]),
+      findHistoryFacts: jest.fn().mockResolvedValue([]),
+      findEventNodes: jest.fn().mockResolvedValue([]),
+      findEventSegments: jest.fn().mockResolvedValue([]),
+      findSegmentsOfEvents: jest.fn().mockResolvedValue([]),
+      findPreviousEventCounts: jest.fn().mockResolvedValue([]),
+      findTemplateHeights: jest.fn().mockResolvedValue(new Map()),
+      findPersonGenders: jest.fn().mockResolvedValue(new Map()),
+    };
+    settings = new CollaSettingsStub();
+    service = new StatisticsService(
+      repo as unknown as StatisticsFactsRepository,
+      settings as unknown as CollaSettingsService,
+    );
+  });
+
+  describe('getOverview (General tab)', () => {
+    const att = (
+      personId: string,
+      eventDate: string,
+      status = AttendanceStatus.ASSISTIT,
+    ): StatisticsAttendance => ({
+      personId,
+      eventId: `e-${eventDate}`,
+      eventType: EventType.ASSAIG,
+      eventDate,
+      status,
+    });
+
+    beforeEach(() => {
+      repo.findFirstAttendanceDates.mockResolvedValue(
+        new Map([
+          ['a', '2020-01-01'],
+          ['b', '2026-11-03'],
+        ]),
+      );
+      repo.findXicallaPersonIds.mockResolvedValue(new Set(['b']));
+    });
+
+    it('one season: monthly buckets up to the end of the range, inactive persons included', async () => {
+      repo.findAttendances.mockResolvedValue([
+        att('a', '2026-09-08'),
+        att('a', '2026-11-03'),
+        att('b', '2026-11-03'),
+      ]);
+
+      const result = await service.getOverview({ seasonId: 's1' });
+
+      expect(result.granularity).toBe('MONTH');
+      expect(
+        result.points.map((p) => [
+          p.key,
+          p.label,
+          p.distinctPersons,
+          p.entries,
+          p.xicalla,
+        ]),
+      ).toEqual([
+        ['2026-09', 'set.', 1, 0, 0],
+        ['2026-11', 'nov.', 2, 1, 1],
+      ]);
+      const expectedRange = expect.objectContaining({
+        ...range,
+        includeInactive: true,
+      });
+      expect(repo.findAttendances).toHaveBeenCalledWith(expectedRange);
+      expect(repo.findXicallaPersonIds).toHaveBeenCalledWith(expectedRange);
+      expect(repo.findSeasonBuckets).not.toHaveBeenCalled();
+    });
+
+    it('all history: one bucket per season overlapping the range, clipped to it', async () => {
+      repo.resolveRange.mockResolvedValue({
+        from: '2024-10-01',
+        to: '2026-12-13',
+        today: '2026-12-14',
+      });
+      repo.findSeasonBuckets.mockResolvedValue([
+        { key: 'old', label: '2022-23', from: '2022-09-01', to: '2023-08-31' },
+        { key: 's24', label: '2024-25', from: '2024-09-01', to: '2025-08-31' },
+        { key: 's26', label: '2026-27', from: '2026-09-01', to: '2027-08-31' },
+        { key: 'next', label: '2027-28', from: '2027-09-01', to: '2028-08-31' },
+      ]);
+      repo.findAttendances.mockResolvedValue([
+        att('a', '2024-10-01'),
+        att('b', '2026-11-03'),
+      ]);
+
+      const result = await service.getOverview({ allHistory: true });
+
+      expect(result.granularity).toBe('SEASON');
+      expect(
+        result.points.map((p) => [
+          p.key,
+          p.distinctPersons,
+          p.entries,
+          p.exits,
+        ]),
+      ).toEqual([
+        ['s24', 1, 0, 0],
+        ['s26', 1, 1, 1],
+      ]);
+    });
+
+    describe('all history: no attendance is lost outside the seasons', () => {
+      beforeEach(() => {
+        repo.resolveRange.mockResolvedValue({
+          from: '2023-05-01',
+          to: '2026-12-13',
+          today: '2026-12-14',
+        });
+        repo.findSeasonBuckets.mockResolvedValue([
+          {
+            key: 's23',
+            label: '2023-24',
+            from: '2023-09-01',
+            to: '2024-06-30',
+          },
+          {
+            key: 's25',
+            label: '2025-26',
+            from: '2025-09-01',
+            to: '2026-06-30',
+          },
+        ]);
+      });
+
+      it('an event before the first season counts in the first season', async () => {
+        repo.findAttendances.mockResolvedValue([att('a', '2023-05-10')]);
+
+        const result = await service.getOverview({ allHistory: true });
+
+        expect(result.points.map((p) => [p.key, p.distinctPersons])).toEqual([
+          ['s23', 1],
+        ]);
+      });
+
+      it('an event in a gap between seasons counts in the preceding season', async () => {
+        repo.findAttendances.mockResolvedValue([
+          att('a', '2023-10-01'),
+          att('b', '2025-01-15'),
+        ]);
+
+        const result = await service.getOverview({ allHistory: true });
+
+        expect(result.points.map((p) => [p.key, p.distinctPersons])).toEqual([
+          ['s23', 2],
+        ]);
+      });
+
+      it('an event after the last season counts in the last season', async () => {
+        repo.findAttendances.mockResolvedValue([
+          att('a', '2023-10-01'),
+          att('b', '2026-11-03'),
+        ]);
+
+        const result = await service.getOverview({ allHistory: true });
+
+        expect(
+          result.points.map((p) => [
+            p.key,
+            p.distinctPersons,
+            p.entries,
+            p.exits,
+          ]),
+        ).toEqual([
+          ['s23', 1, 0, 0],
+          ['s25', 1, 1, 1],
+        ]);
+      });
+    });
+
+    it('all history: no events (they come one season at a time) and gender counts per season', async () => {
+      repo.findAttendances.mockResolvedValue([
+        att('a', '2026-10-01'),
+        att('b', '2026-10-01', AttendanceStatus.NO_VAIG),
+      ]);
+      repo.findPersonGenders.mockResolvedValue(
+        new Map([
+          ['a', Gender.FEMALE],
+          ['b', null],
+        ]),
+      );
+
+      const result = await service.getOverview({ allHistory: true });
+
+      expect(result.events).toEqual([]);
+      expect(result.points[0].genderCounts).toEqual({
+        female: 1,
+        male: 0,
+        other: 0,
+        unknown: 0,
+      });
+      expect(repo.findPersonGenders).toHaveBeenCalledWith(
+        expect.arrayContaining(['a', 'b']),
+      );
+    });
+
+    it('all history with no season overlapping: one bucket for the whole range', async () => {
+      repo.resolveRange.mockResolvedValue({
+        from: '2024-10-01',
+        to: '2026-12-13',
+        today: '2026-12-14',
+      });
+      repo.findSeasonBuckets.mockResolvedValue([]);
+      repo.findAttendances.mockResolvedValue([
+        att('a', '2024-10-01'),
+        att('b', '2026-11-03'),
+      ]);
+
+      const result = await service.getOverview({ allHistory: true });
+
+      expect(
+        result.points.map((p) => [p.key, p.label, p.distinctPersons]),
+      ).toEqual([['all', "Tot l'historial", 2]]);
+    });
+
+    it('adds per-event data and the response rate from the repository', async () => {
+      repo.findAttendances.mockResolvedValue([
+        att('a', '2026-09-08'),
+        att('b', '2026-09-08'),
+      ]);
+      repo.findEventResponses.mockResolvedValue([
+        { eventId: 'e-2026-09-08', eligible: 4, responded: 3 },
+      ]);
+
+      const result = await service.getOverview({ seasonId: 's1' });
+
+      expect(result.events).toEqual([
+        {
+          eventId: 'e-2026-09-08',
+          date: '2026-09-08',
+          type: EventType.ASSAIG,
+          attended: 2,
+          adults: 1,
+          xicalla: 1,
+          responded: 3,
+          eligible: 4,
+        },
+      ]);
+      expect(result.points[0].responseRate).toBe(0.75);
+      expect(repo.findEventResponses).toHaveBeenCalledWith(
+        expect.objectContaining({ ...range, includeInactive: true }),
+      );
+    });
+
+    it('an empty range gives no points without querying', async () => {
+      repo.resolveRange.mockResolvedValue({
+        from: '2026-12-14',
+        to: '2026-12-13',
+        today: '2026-12-14',
+      });
+
+      expect(await service.getOverview({ allHistory: true })).toEqual({
+        granularity: 'SEASON',
+        points: [],
+        events: [],
+      });
+      expect(await service.getOverview({})).toEqual({
+        granularity: 'MONTH',
+        points: [],
+        events: [],
+      });
+      expect(repo.findAttendances).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getRankings', () => {
+    it('ranks persons by attended with the request event type, inactive persons included', async () => {
+      repo.resolveRange.mockResolvedValue({
+        ...range,
+        eventType: EventType.ASSAIG,
+      });
+      repo.findAttendances.mockResolvedValue([
+        ...attendances('p1', 2, 3),
+        ...attendances('p2', 0, 2),
+      ]);
+      repo.findPersonSummaries.mockResolvedValue(
+        new Map([
+          ['p1', { alias: 'Pep', isActive: false, isProvisional: false }],
+        ]),
+      );
+
+      const result = await service.getRankings({ eventType: EventType.ASSAIG });
+
+      expect(result.persons).toEqual([
+        { personId: 'p1', alias: 'Pep', attended: 2 },
+      ]);
+      expect(repo.findAttendances).toHaveBeenCalledWith(
+        expect.objectContaining({
+          includeInactive: true,
+          eventType: EventType.ASSAIG,
+        }),
+      );
+      expect(repo.findPersonSummaries).toHaveBeenCalledWith(['p1']);
+    });
+
+    it('figure rankings ignore the event type filter and use the template heights', async () => {
+      repo.resolveRange.mockResolvedValue({
+        ...range,
+        eventType: EventType.ASSAIG,
+      });
+      repo.findFacts.mockResolvedValue([
+        fact({ instanceId: 'a' }),
+        fact({ instanceId: 'b', eventType: EventType.ACTUACIO }),
+      ]);
+      repo.findTemplateHeights.mockResolvedValue(new Map([['t1', 4]]));
+
+      const result = await service.getRankings({ eventType: EventType.ASSAIG });
+
+      expect(repo.findFacts).toHaveBeenCalledWith(
+        expect.not.objectContaining({ eventType: expect.anything() }),
+      );
+      expect(repo.findTemplateHeights).toHaveBeenCalledWith(['t1']);
+      const pilar = (times: number) => ({
+        templateId: 't1',
+        templateName: 'Pilar',
+        times,
+      });
+      expect(result.figures.ASSAIG.all).toEqual([pilar(1)]);
+      expect(result.figures.ACTUACIO.all).toEqual([pilar(1)]);
+      expect(result.figures.ALL.all).toEqual([pilar(2)]);
+      expect(result.figures.ASSAIG.byHeight[4]).toEqual([pilar(1)]);
+      expect(result.figures.ACTUACIO.byHeight[4]).toEqual([pilar(1)]);
+      expect(result.figures.ALL.byHeight[4]).toEqual([pilar(2)]);
+    });
+
+    it('with tags, only tagged persons count in the figure rankings', async () => {
+      repo.resolveRange.mockResolvedValue({ ...range, tagIds: ['tag'] });
+      repo.findPopulation.mockResolvedValue([{ id: 'p1', alias: 'Pep' }]);
+      repo.findFacts.mockResolvedValue([
+        fact({ personId: 'p1' }),
+        fact({ personId: 'p2', instanceId: 'x', templateId: 't2' }),
+      ]);
+
+      const result = await service.getRankings({ tagIds: ['tag'] });
+
+      expect(result.figures.ASSAIG.all.map((r) => r.templateId)).toEqual([
+        't1',
+      ]);
+    });
+
+    it('an empty range gives empty rankings', async () => {
+      repo.resolveRange.mockResolvedValue({
+        ...range,
+        from: '2026-12-14',
+        to: '2026-12-13',
+      });
+      const emptyGroup = { all: [], byHeight: { 3: [], 4: [], 5: [] } };
+      expect(await service.getRankings({})).toEqual({
+        persons: [],
+        figures: {
+          ASSAIG: emptyGroup,
+          ACTUACIO: emptyGroup,
+          ALL: emptyGroup,
+        },
+      });
+    });
+  });
+});
