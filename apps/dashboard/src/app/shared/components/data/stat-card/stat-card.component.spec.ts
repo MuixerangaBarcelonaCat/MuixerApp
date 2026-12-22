@@ -26,6 +26,11 @@ describe('StatCardComponent', () => {
     expect(el.querySelector('lib-card')).toBeTruthy();
   });
 
+  it('lets the card fill the host so cards in a row share one height', () => {
+    // lib-card renders with display: contents; a grid host stretches its card to the row height.
+    expect((fixture.nativeElement as HTMLElement).classList).toContain('grid');
+  });
+
   it('renders label and value', () => {
     const text = fixture.nativeElement.textContent;
     expect(text).toContain('Adults');
