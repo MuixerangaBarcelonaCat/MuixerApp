@@ -24,6 +24,12 @@
           [currentSeasonId]="currentSeason()?.id ?? null"
         />
       }
+      @case ('persons') {
+        <app-statistics-persons-tab
+          [seasons]="seasonsAscending()"
+          [currentSeasonId]="currentSeason()?.id ?? null"
+        />
+      }
       @case ('events') {
         <app-statistics-events-tab
           [seasons]="seasonsAscending()"

@@ -1,0 +1,183 @@
+@if (selectedPersonId(); as personId) {
+  <app-statistics-person-detail-panel
+    [personId]="personId"
+    [seasons]="seasons()"
+    [currentSeasonId]="currentSeasonId()"
+    (activeChanging)="reloadAfter($event)"
+    (back)="selectedPersonId.set(null)"
+  />
+} @else {
+  <div class="flex flex-col gap-3" data-testid="statistics-persons-list">
+    @if (summary(); as s) {
+      <div
+        class="grid grid-cols-1 gap-3 sm:grid-cols-3"
+        data-testid="statistics-persons-summary"
+        [class.opacity-60]="persons.isLoading()"
+      >
+        <lib-card>
+          <div class="text-xs font-medium text-base-content/60">Persones</div>
+          <div class="text-2xl font-bold tabular-nums" data-testid="statistics-persons-distinct">
+            {{ s.distinct.total }}
+            <span class="text-sm font-normal text-base-content/60"
+              >{{ s.distinct.adults }} adults · {{ s.distinct.xicalla }} xicalla</span
+            >
+          </div>
+        </lib-card>
+        <lib-card>
+          <div class="text-xs font-medium text-base-content/60">Gènere</div>
+          <div class="text-lg font-bold leading-8 tabular-nums" data-testid="statistics-persons-gender">
+            {{ s.gender.male }} <abbr title="Homes">H</abbr> · {{ s.gender.female }} <abbr title="Dones">D</abbr>
+            @if (s.gender.other > 0) {
+              · {{ s.gender.other }} altres
+            }
+            · {{ s.gender.unknown }} <abbr title="No informat">n.i.</abbr>
+          </div>
+          @if (mostUnknown()) {
+            <p class="text-xs text-base-content/60" data-testid="statistics-gender-unknown-note">
+              Les dades de gènere són incompletes: la majoria de persones són «No informat».
+            </p>
+          }
+        </lib-card>
+        <lib-card>
+          <button
+            type="button"
+            class="block w-full rounded-md text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            data-testid="statistics-persons-baixes-card"
+            [attr.aria-pressed]="onlyOverStreak()"
+            (click)="toggleOverStreak()"
+          >
+            <span class="block text-xs font-medium text-base-content/60">Possibles baixes</span>
+            <span class="block text-2xl font-bold tabular-nums" [class.text-error]="s.overStreakCount > 0">
+              {{ s.overStreakCount }}
+              <span class="text-sm font-normal text-base-content/60">{{
+                onlyOverStreak() ? 'Llista filtrada' : 'Filtra la llista'
+              }}</span>
+            </span>
+          </button>
+        </lib-card>
+      </div>
+    }
+
+    <lib-card title="Persones">
+      <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <app-scope-pager [seasons]="seasons()" [value]="listPagerValue()" (valueChange)="setListScope($event)" />
+        <lib-tabs
+          [tabs]="typeTabs"
+          [activeId]="listType()"
+          ariaLabel="Tipus d'event de la llista"
+          (activeIdChange)="setListType($event)"
+        />
+        <span data-testid="statistics-persons-baixes-toggle">
+          <lib-button
+            size="sm"
+            variant="primary"
+            [outline]="!onlyOverStreak()"
+            [ariaPressed]="onlyOverStreak()"
+            (clicked)="toggleOverStreak()"
+            >Possibles baixes ({{ summary()?.overStreakCount ?? 0 }})</lib-button
+          >
+        </span>
+        <div data-testid="statistics-persons-inactive">
+          <lib-checkbox size="xs" [ngModel]="includeInactive()" (ngModelChange)="onIncludeInactiveChange($event)"
+            ><span class="text-xs">Mostra inactives</span></lib-checkbox
+          >
+        </div>
+        <span
+          class="tooltip tooltip-bottom inline-flex items-center gap-1 text-xs text-base-content/60 before:z-50 before:max-w-72 before:whitespace-normal before:text-left"
+          [attr.data-tip]="streakHelp()"
+          data-testid="statistics-streak-help"
+        >
+          <button type="button" class="inline-flex items-center gap-1" [attr.aria-label]="'Com es llegixen els punts? ' + streakHelp()">
+            <lucide-icon [img]="InfoIcon" [size]="14" aria-hidden="true" />
+            Com es llegixen els punts
+          </button>
+        </span>
+        <div class="w-full sm:ml-auto sm:w-64" data-testid="statistics-persons-search">
+          <lib-input
+            size="sm"
+            ariaLabel="Cerca"
+            placeholder="Cerca per àlies..."
+            [icon]="SearchIcon"
+            [(ngModel)]="searchInput"
+            (ngModelChange)="onSearchChange($event)"
+          />
+        </div>
+      </div>
+
+      @if (persons.error()) {
+        <lib-alert variant="error">No s'han pogut carregar les persones.</lib-alert>
+      } @else {
+        <app-data-table
+          [items]="rows()"
+          [columns]="columns()"
+          [sortBy]="sort().field"
+          [sortOrder]="sort().order"
+          [loading]="persons.isLoading()"
+          (rowClick)="selectedPersonId.set($event.personId)"
+          (sortChange)="onSortChange($event)"
+        />
+
+        @if (total() > 0) {
+          <app-pagination
+            [page]="page()"
+            [totalPages]="totalPages()"
+            [limit]="limit()"
+            [totalItems]="total()"
+            (pageChange)="page.set($event)"
+            (limitChange)="onLimitChange($event)"
+          />
+        }
+      }
+    </lib-card>
+  </div>
+}
+
+<ng-template #aliasCell let-row>
+  <span class="inline-flex items-center gap-1.5">
+    <span class="font-semibold" data-testid="statistics-person-alias" [class.opacity-50]="!row.isActive">{{ row.alias }}</span>
+    @if (!row.isActive) {
+      <lib-badge size="xs" variant="neutral" outline data-testid="statistics-person-inactive">inactiva</lib-badge>
+    }
+  </span>
+</ng-template>
+
+<ng-template #actionsCell let-row>
+  <span class="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Accions" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()" data-testid="statistics-person-actions">
+    <lib-button size="xs" variant="neutral" outline [routerLink]="['/persons', row.personId]" data-testid="statistics-person-profile"
+      >Perfil</lib-button
+    >
+    @if (canToggle(row)) {
+      <lib-button
+        size="xs"
+        outline
+        [variant]="row.isActive ? 'error' : 'primary'"
+        [disabled]="saving()"
+        (clicked)="confirmRow.set(row)"
+        data-testid="statistics-person-toggle"
+        >{{ row.isActive ? 'Marcar inactiva' : 'Activar' }}</lib-button
+      >
+    }
+  </span>
+</ng-template>
+
+<app-statistics-person-active-confirm
+  [open]="confirmRow() !== null"
+  [alias]="confirmRow()?.alias ?? ''"
+  [activate]="confirmRow() ? !confirmRow()!.isActive : false"
+  (confirmed)="confirmToggle()"
+  (cancelled)="confirmRow.set(null)"
+/>
+
+<ng-template #recentCell let-row>
+  <span
+    class="inline-flex rounded-md px-1 py-0.5"
+    [class.bg-error/10]="row.overThreshold"
+    [attr.title]="streakTitle(row) || null"
+    data-testid="statistics-person-recent"
+  >
+    <app-attendance-dots [recent]="row.recent" />
+    @if (row.overThreshold) {
+      <span class="sr-only">{{ streakTitle(row) }}</span>
+    }
+  </span>
+</ng-template>

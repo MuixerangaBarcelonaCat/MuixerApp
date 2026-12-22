@@ -392,6 +392,502 @@ describe('StatisticsService', () => {
     });
   });
 
+  describe('getPersons', () => {
+    const person = (
+      id: string,
+      alias: string,
+      isActive = true,
+      gender: Gender | null = null,
+      isXicalla = false,
+    ) => ({
+      id,
+      alias,
+      isActive,
+      gender,
+      isXicalla,
+      isProvisional: false,
+    });
+    const pending = (
+      personId: string,
+      eventDate: string,
+      eventType = EventType.ASSAIG,
+    ): StatisticsAttendance => ({
+      personId,
+      eventId: `${personId}-${eventType}-${eventDate}`,
+      eventType,
+      eventDate,
+      status: AttendanceStatus.PENDENT,
+    });
+    const streakOf = (
+      personId: string,
+      rehearsals: number,
+      performances: number,
+    ) => [
+      ...Array.from({ length: rehearsals }, (_, i) =>
+        pending(personId, `2026-10-${10 + i}`),
+      ),
+      ...Array.from({ length: performances }, (_, i) =>
+        pending(personId, `2026-11-${10 + i}`, EventType.ACTUACIO),
+      ),
+    ];
+
+    beforeEach(() => {
+      repo.findListPersons.mockResolvedValue([
+        person('a', 'Àlex'),
+        person('b', 'Berta'),
+        person('c', 'Carla'),
+      ]);
+      // Àlex 3, Berta 1, Carla 2 attended in range.
+      repo.findAttendances.mockResolvedValue([
+        ...attendances('a', 3, 4).map((x, i) => ({ ...x, eventId: `ea${i}` })),
+        ...attendances('b', 1, 4).map((x, i) => ({ ...x, eventId: `eb${i}` })),
+        ...attendances('c', 2, 4).map((x, i) => ({ ...x, eventId: `ec${i}` })),
+      ]);
+      // Àlex 1 rehearsal (0.2), Berta 1 performance (0.5), Carla 4 rehearsals (0.8).
+      repo.findStreakAttendances.mockResolvedValue([
+        ...streakOf('a', 1, 0),
+        ...streakOf('b', 0, 1),
+        ...streakOf('c', 4, 0),
+      ]);
+      repo.findLastAttendanceDates.mockResolvedValue(
+        new Map([
+          ['a', '2026-12-01'],
+          ['c', '2026-11-01'],
+        ]),
+      );
+    });
+
+    it('orders by attended descending by default, with streak, last date and threshold flag', async () => {
+      const { data: rows, meta } = await service.getPersons({});
+      expect(
+        rows.map((r) => [r.alias, r.attended, r.lastAttendedDate]),
+      ).toEqual([
+        ['Àlex', 3, '2026-12-01'],
+        ['Carla', 2, '2026-11-01'],
+        ['Berta', 1, null],
+      ]);
+      expect(rows[1]).toMatchObject({
+        streak: { rehearsals: 4, performances: 0 },
+        overThreshold: false,
+      });
+      expect(meta).toEqual({ total: 3, page: 1, limit: 25 });
+    });
+
+    it('reads streaks, last dates and recent dots only for the page, attendances for everyone', async () => {
+      await service.getPersons({ eventType: EventType.ASSAIG, limit: 2 });
+      // Default order (attended desc): Àlex, Carla | Berta.
+      expect(repo.findAttendances).toHaveBeenCalledWith(expect.anything(), [
+        'a',
+        'b',
+        'c',
+      ]);
+      expect(repo.findStreakAttendances).toHaveBeenCalledWith(['a', 'c']);
+      expect(repo.findLastAttendanceDates).toHaveBeenCalledWith(['a', 'c']);
+      expect(repo.findRecentAttendances).toHaveBeenCalledWith(['a', 'c'], 10);
+    });
+
+    it('a search narrows the streak, last date and recent reads to the matches on the page', async () => {
+      await service.getPersons({ search: 'berta' });
+      expect(repo.findAttendances).toHaveBeenCalledWith(expect.anything(), [
+        'a',
+        'b',
+        'c',
+      ]);
+      expect(repo.findStreakAttendances).toHaveBeenCalledWith(['b']);
+      expect(repo.findRecentAttendances).toHaveBeenCalledWith(['b'], 10);
+    });
+
+    it('sorting by streak or last date reads them for every matched person; recent stays on the page', async () => {
+      await service.getPersons({ sortBy: 'streak', limit: 1 });
+      expect(repo.findStreakAttendances).toHaveBeenCalledWith(['a', 'b', 'c']);
+      expect(repo.findRecentAttendances).toHaveBeenCalledWith(['c'], 10);
+      await service.getPersons({ sortBy: 'lastAttendedDate', limit: 1 });
+      expect(repo.findLastAttendanceDates).toHaveBeenLastCalledWith([
+        'a',
+        'b',
+        'c',
+      ]);
+    });
+
+    it('reads nothing per person when the search matches nobody', async () => {
+      repo.findStreakAttendances.mockClear();
+      const result = await service.getPersons({ search: 'zzz' });
+      expect(result.data).toEqual([]);
+      expect(result.summary.distinct.total).toBe(3);
+      expect(repo.findStreakAttendances).not.toHaveBeenCalled();
+    });
+
+    it('inactive persons are excluded unless includeInactive', async () => {
+      await service.getPersons({});
+      expect(repo.findListPersons).toHaveBeenCalledWith(
+        expect.objectContaining({ includeInactive: false }),
+      );
+      await service.getPersons({ includeInactive: true });
+      expect(repo.findListPersons).toHaveBeenLastCalledWith(
+        expect.objectContaining({ includeInactive: true }),
+      );
+    });
+
+    it('sorting by streak puts the worst first, relative to each threshold', async () => {
+      const { data: rows } = await service.getPersons({
+        sortBy: 'streak',
+        sortOrder: 'DESC',
+      });
+      expect(rows.map((r) => r.alias)).toEqual(['Carla', 'Berta', 'Àlex']);
+    });
+
+    it('the threshold comes from the colla settings', async () => {
+      settings.set({
+        absenceStreakThresholds: { rehearsals: 4, performances: 2 },
+      });
+      const { data: rows } = await service.getPersons({});
+      expect(rows.find((r) => r.alias === 'Carla')?.overThreshold).toBe(true);
+      // Berta's 1 performance is now 0.5 vs Carla's 1.0: the order follows the live thresholds.
+      const byStreak = await service.getPersons({
+        sortBy: 'streak',
+        sortOrder: 'DESC',
+      });
+      expect(byStreak.data.map((r) => r.alias)).toEqual([
+        'Carla',
+        'Berta',
+        'Àlex',
+      ]);
+    });
+
+    it('sorts by last attendance with never-attended last when descending', async () => {
+      const { data: rows } = await service.getPersons({
+        sortBy: 'lastAttendedDate',
+        sortOrder: 'DESC',
+      });
+      expect(rows.map((r) => r.alias)).toEqual(['Àlex', 'Carla', 'Berta']);
+    });
+
+    it('sorts by alias ascending and paginates', async () => {
+      const { data: rows, meta } = await service.getPersons({
+        sortBy: 'alias',
+        sortOrder: 'ASC',
+        page: 2,
+        limit: 2,
+      });
+      expect(rows.map((r) => r.alias)).toEqual(['Carla']);
+      expect(meta).toEqual({ total: 3, page: 2, limit: 2 });
+    });
+
+    it('breaks ties by alias', async () => {
+      repo.findAttendances.mockResolvedValue([]);
+      const { data: rows } = await service.getPersons({});
+      expect(rows.map((r) => r.alias)).toEqual(['Àlex', 'Berta', 'Carla']);
+    });
+
+    it('matches the search case- and accent-insensitively', async () => {
+      const { data: rows, meta } = await service.getPersons({ search: 'ALEX' });
+      expect(rows.map((r) => r.alias)).toEqual(['Àlex']);
+      expect(meta.total).toBe(1);
+    });
+
+    it('rows carry the recent dots and the attendance rate of the period', async () => {
+      repo.findRecentAttendances.mockResolvedValue([
+        {
+          ...attendance('a', 'r1', AttendanceStatus.ASSISTIT),
+          eventDate: '2026-12-01',
+        },
+        {
+          ...attendance('a', 'r2', AttendanceStatus.NO_VAIG),
+          eventDate: '2026-12-08',
+        },
+      ]);
+      const { data: rows } = await service.getPersons({});
+      const alex = rows.find((r) => r.alias === 'Àlex');
+      expect(alex?.recent.map((d) => [d.eventId, d.outcome])).toEqual([
+        ['r1', 'ATTENDED'],
+        ['r2', 'DECLINED'],
+      ]);
+      expect(alex?.attendanceRate).toBe(3 / 4);
+      expect(rows.find((r) => r.alias === 'Berta')?.recent).toEqual([]);
+    });
+
+    describe('possible baixes', () => {
+      // Àlex and Berta are over (5 rehearsals), Carla is not. Berta is not in the season list.
+      beforeEach(() => {
+        const history = [
+          ...streakOf('a', 5, 0),
+          ...streakOf('b', 6, 0),
+          ...streakOf('c', 4, 0),
+        ];
+        repo.findStreakCandidates.mockResolvedValue([
+          person('a', 'Àlex'),
+          person('b', 'Berta'),
+          person('c', 'Carla'),
+        ]);
+        repo.findListPersons.mockResolvedValue([
+          person('a', 'Àlex'),
+          person('c', 'Carla'),
+        ]);
+        repo.findStreakAttendances.mockImplementation(async (ids) =>
+          history.filter((h) => ids.includes(h.personId)),
+        );
+        repo.findAttendances.mockImplementation(async (_range, ids) =>
+          [
+            ...attendances('a', 1, 4),
+            ...attendances('b', 2, 4),
+            ...attendances('c', 1, 4),
+          ].filter((x) => ids?.includes(x.personId)),
+        );
+      });
+
+      it('counts every candidate over the threshold, listed in the season or not', async () => {
+        const { summary, data } = await service.getPersons({});
+        expect(summary.overStreakCount).toBe(2);
+        expect(data.map((r) => r.alias)).toEqual(['Àlex', 'Carla']);
+        expect(repo.findAttendances).toHaveBeenCalledWith(expect.anything(), [
+          'a',
+          'c',
+        ]);
+      });
+
+      it('onlyOverStreak pages the over candidates, with their attendance in the period', async () => {
+        const { data, meta, summary } = await service.getPersons({
+          onlyOverStreak: true,
+          limit: 1,
+        });
+        expect(meta).toEqual({ total: 2, page: 1, limit: 1 });
+        expect(data).toHaveLength(1);
+        expect(data[0].overThreshold).toBe(true);
+        // The summary is still that of the season population.
+        expect(summary.distinct.total).toBe(2);
+        expect(summary.overStreakCount).toBe(2);
+        expect(repo.findAttendances).toHaveBeenCalledWith(expect.anything(), [
+          'a',
+          'c',
+          'b',
+        ]);
+      });
+
+      it('onlyOverStreak with a search narrows the rows, not the count', async () => {
+        const { data, meta, summary } = await service.getPersons({
+          onlyOverStreak: true,
+          search: 'berta',
+        });
+        expect(data.map((r) => [r.alias, r.attended])).toEqual([['Berta', 2]]);
+        expect(meta.total).toBe(1);
+        expect(summary.overStreakCount).toBe(2);
+      });
+
+      it('onlyOverStreak sorted by streak puts the most severe first, not the one with most events', async () => {
+        // Àlex: 5 rehearsals of 5 (1.0). Berta: 4 performances of 2 (2.0). Carla is under.
+        repo.findStreakAttendances.mockImplementation(async (ids) =>
+          [
+            ...streakOf('a', 5, 0),
+            ...streakOf('b', 0, 4),
+            ...streakOf('c', 4, 0),
+          ].filter((h) => ids.includes(h.personId)),
+        );
+        // Àlex attended more, so the default order would put Àlex first.
+        repo.findAttendances.mockResolvedValue([
+          ...attendances('a', 3, 4),
+          ...attendances('b', 1, 4),
+        ]);
+        const { data, meta } = await service.getPersons({
+          onlyOverStreak: true,
+          sortBy: 'streak',
+          sortOrder: 'DESC',
+        });
+        expect(data.map((r) => r.alias)).toEqual(['Berta', 'Àlex']);
+        expect(meta.total).toBe(2);
+      });
+
+      it('an empty season list still counts them, and onlyOverStreak still lists them', async () => {
+        repo.findListPersons.mockResolvedValue([]);
+        const all = await service.getPersons({});
+        expect(all.data).toEqual([]);
+        expect(all.summary.overStreakCount).toBe(2);
+        const over = await service.getPersons({ onlyOverStreak: true });
+        // Default order: attended, Berta 2 and Àlex 1.
+        expect(over.data.map((r) => r.alias)).toEqual(['Berta', 'Àlex']);
+        expect(over.summary.overStreakCount).toBe(2);
+      });
+
+      it('the count follows the colla thresholds', async () => {
+        settings.set({
+          absenceStreakThresholds: { rehearsals: 6, performances: 2 },
+        });
+        const { summary } = await service.getPersons({});
+        expect(summary.overStreakCount).toBe(1);
+      });
+    });
+
+    describe('summary', () => {
+      beforeEach(() => {
+        repo.findListPersons.mockResolvedValue([
+          person('a', 'Àlex', true, Gender.MALE),
+          person('b', 'Berta', true, Gender.FEMALE, true),
+          person('c', 'Carla', true, null),
+          person('d', 'Dani', true, Gender.MALE),
+        ]);
+        // d never attended in the period: not counted.
+        repo.findAttendances.mockResolvedValue([
+          ...attendances('a', 1, 4).map((x, i) => ({
+            ...x,
+            eventId: `ea${i}`,
+          })),
+          ...attendances('b', 3, 4).map((x, i) => ({
+            ...x,
+            eventId: `eb${i}`,
+          })),
+          ...attendances('c', 2, 2).map((x, i) => ({
+            ...x,
+            eventId: `ec${i}`,
+          })),
+          ...attendances('d', 0, 4).map((x, i) => ({
+            ...x,
+            eventId: `ed${i}`,
+          })),
+        ]);
+      });
+
+      it('counts distinct persons by age group and gender (no gender: unknown)', async () => {
+        const { summary } = await service.getPersons({});
+        expect(summary.distinct).toEqual({ total: 3, adults: 2, xicalla: 1 });
+        expect(summary.gender).toEqual({
+          male: 1,
+          female: 1,
+          other: 0,
+          unknown: 1,
+        });
+      });
+
+      it('does not depend on the page or the search term', async () => {
+        const all = (await service.getPersons({})).summary;
+        const paged = await service.getPersons({
+          page: 2,
+          limit: 1,
+          search: 'berta',
+        });
+        expect(paged.data).toEqual([]);
+        expect(paged.meta.total).toBe(1);
+        expect(paged.summary).toEqual(all);
+      });
+    });
+
+    it('an empty population gives an empty summary', async () => {
+      repo.findListPersons.mockResolvedValue([]);
+      const { summary } = await service.getPersons({});
+      expect(summary.distinct.total).toBe(0);
+    });
+
+    it('returns an empty page without reading streaks when nobody is listed', async () => {
+      repo.findListPersons.mockResolvedValue([]);
+      const result = await service.getPersons({});
+      expect(result).toMatchObject({
+        data: [],
+        meta: { total: 0, page: 1, limit: 25 },
+      });
+      expect(repo.findStreakAttendances).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getPersonDetail', () => {
+    it('throws NotFoundException for an unknown person', async () => {
+      repo.findPersonSummaries.mockResolvedValue(new Map());
+      await expect(service.getPersonDetail('missing')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('a person with no data: no streak, no events', async () => {
+      const detail = await service.getPersonDetail('p1');
+      expect(detail).toEqual({
+        personId: 'p1',
+        alias: 'Pep',
+        isActive: true,
+        streak: { rehearsals: 0, performances: 0 },
+        thresholds: { rehearsals: 5, performances: 2 },
+        overThreshold: false,
+        events: [],
+      });
+    });
+
+    describe('whole history', () => {
+      const history: StatisticsRange = {
+        from: '2024-09-01',
+        to: '2026-12-13',
+        today: '2026-12-14',
+      };
+      const old: StatisticsAttendance = {
+        ...attendance('p1', 'old', AttendanceStatus.ASSISTIT),
+        eventType: EventType.ACTUACIO,
+        eventDate: '2025-05-01',
+      };
+      const current = attendance('p1', 'now', AttendanceStatus.ASSISTIT);
+      const unanswered = (n: number): StatisticsAttendance[] =>
+        Array.from({ length: n }, (_, i) =>
+          attendance('p1', `u${i}`, AttendanceStatus.PENDENT),
+        );
+      const person = (isActive: boolean, isProvisional: boolean) =>
+        repo.findPersonSummaries.mockResolvedValue(
+          new Map([['p1', { alias: 'Pep', isActive, isProvisional }]]),
+        );
+
+      beforeEach(() => {
+        repo.resolveRange.mockImplementation(async (filter) =>
+          filter.allHistory ? history : range,
+        );
+        repo.findAttendances.mockImplementation(async (r) =>
+          r === history ? [old, current] : [current],
+        );
+      });
+
+      it('events cover every season, inactive persons included', async () => {
+        repo.findHistoryFacts.mockResolvedValue([
+          fact({
+            eventId: 'old',
+            eventType: EventType.ACTUACIO,
+            eventDate: '2025-05-01',
+          }),
+        ]);
+        person(false, false);
+
+        const detail = await service.getPersonDetail('p1');
+
+        expect(detail.isActive).toBe(false);
+        expect(repo.resolveRange.mock.calls).toEqual([[{ allHistory: true }]]);
+        expect(repo.findAttendances.mock.calls).toEqual([[history, ['p1']]]);
+        expect(repo.findFacts).not.toHaveBeenCalled();
+        expect(repo.findHistoryFacts).toHaveBeenCalledWith(['p1']);
+        expect(
+          detail.events.map((e) => [e.eventId, e.places.map((p) => p.debut)]),
+        ).toEqual([
+          ['old', [true]],
+          ['now', []],
+        ]);
+      });
+
+      it('fills the streak against the colla thresholds', async () => {
+        repo.findStreakAttendances.mockResolvedValue(unanswered(5));
+
+        const detail = await service.getPersonDetail('p1');
+
+        expect(repo.findStreakAttendances).toHaveBeenCalledWith(['p1']);
+        expect(detail.streak).toEqual({ rehearsals: 5, performances: 0 });
+        expect(detail.thresholds).toEqual({ rehearsals: 5, performances: 2 });
+        expect(detail.overThreshold).toBe(true);
+      });
+
+      it.each([
+        ['a provisional person', true, true],
+        ['an inactive person', false, false],
+      ])('%s is never a possible baixa', async (_, isActive, isProvisional) => {
+        person(isActive, isProvisional);
+        repo.findStreakAttendances.mockResolvedValue(unanswered(5));
+
+        const detail = await service.getPersonDetail('p1');
+
+        expect(detail.streak.rehearsals).toBe(5);
+        expect(detail.overThreshold).toBe(false);
+      });
+    });
+  });
+
   describe('getFigures', () => {
     it('lists figures from attended tronc/pinya facts, inactive persons included', async () => {
       repo.findFacts.mockResolvedValue([

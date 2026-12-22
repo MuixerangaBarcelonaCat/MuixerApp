@@ -1,12 +1,25 @@
 import { Injectable } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { EventsResponse, EventStatistics, FigureDetail, FiguresResponse, GeneralStatistics, RankingsResponse } from '@muixer/shared';
+import { EventsResponse, EventStatistics, FigureDetail, FiguresResponse, GeneralStatistics, PersonsResponse, PersonStatisticsDetail, RankingsResponse } from '@muixer/shared';
 import { ApiService } from '../../../core/services/api.service';
+import { SortOrder } from '../../../shared/models/sort.model';
 import {
   StatisticsFilters,
   filtersToQueryParams,
 } from '../components/statistics-filters.util';
+
+export interface StatisticsPersonsQuery {
+  page: number;
+  limit: number;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: SortOrder;
+  /** Also list inactive persons (those who took part in the period). */
+  includeInactive?: boolean;
+  /** Only the possible baixes (over the streak threshold), whatever the period. */
+  onlyOverStreak?: boolean;
+}
 
 /** Read-only client for `/statistics/*` (TECHNICAL/ADMIN). */
 @Injectable({ providedIn: 'root' })
@@ -26,6 +39,27 @@ export class StatisticsApiService extends ApiService {
     return this.get<RankingsResponse>('/statistics/rankings', {
       params: filterParams(filters),
     });
+  }
+
+  /** «Persones» list: attendances of the period, absence streak, recent dots and the summary. */
+  persons(
+    filters: StatisticsFilters,
+    query: StatisticsPersonsQuery,
+  ): Observable<PersonsResponse> {
+    let params = filterParams(filters)
+      .set('page', query.page)
+      .set('limit', query.limit);
+    if (query.search) params = params.set('search', query.search);
+    if (query.sortBy) params = params.set('sortBy', query.sortBy);
+    if (query.sortOrder) params = params.set('sortOrder', query.sortOrder);
+    if (query.includeInactive) params = params.set('includeInactive', 'true');
+    if (query.onlyOverStreak) params = params.set('onlyOverStreak', 'true');
+    return this.get<PersonsResponse>('/statistics/persons', { params });
+  }
+
+  /** One person: absence streak and every event of the whole history (no filters). */
+  personDetail(personId: string): Observable<PersonStatisticsDetail> {
+    return this.get<PersonStatisticsDetail>(`/statistics/persons/${personId}`);
   }
 
   /** «Figures»: figures done in the period, most times first, plus the figures-per-event summary. */

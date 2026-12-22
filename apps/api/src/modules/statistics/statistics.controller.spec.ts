@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { UserRole } from '@muixer/shared';
 import { ROLES_KEY } from '../auth/constants/auth.constants';
+import { StatisticsPersonsQueryDto } from './dto/statistics-persons-query.dto';
 import { StatisticsController } from './statistics.controller';
 import { StatisticsService } from './statistics.service';
 
@@ -26,9 +27,20 @@ describe('StatisticsController', () => {
     expect(Reflect.getMetadata(ROLES_KEY, StatisticsController)).toEqual([UserRole.TECHNICAL, UserRole.ADMIN]);
   });
 
+  it('passes the persons query through to the service', async () => {
+    const query = Object.assign(new StatisticsPersonsQueryDto(), { search: 'pep' });
+    await controller.getPersons(query);
+    expect(service.getPersons).toHaveBeenCalledWith(query);
+  });
+
   it('passes the overview filter through to the service', async () => {
     await controller.getOverview({ seasonId: 's1' });
     expect(service.getOverview).toHaveBeenCalledWith({ seasonId: 's1' });
+  });
+
+  it('passes only the person id through to the service', async () => {
+    await controller.getPersonDetail('p1');
+    expect(service.getPersonDetail).toHaveBeenCalledWith('p1');
   });
 
   it('passes the figures filter through to the service', async () => {

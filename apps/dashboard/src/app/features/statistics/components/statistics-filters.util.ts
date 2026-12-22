@@ -15,11 +15,13 @@ export interface StatisticsFilters {
 export type StatisticsTabId =
   | 'general'
   | 'figures'
+  | 'persons'
   | 'events';
 
 export const STATISTICS_TAB_IDS: readonly StatisticsTabId[] = [
   'general',
   'figures',
+  'persons',
   'events',
 ];
 

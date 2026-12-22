@@ -62,6 +62,41 @@ describe('StatisticsApiService', () => {
     req.flush({});
   });
 
+  it('adds paging, search and sort to the persons list', () => {
+    service
+      .persons(DEFAULT_STATISTICS_FILTERS, {
+        page: 2,
+        limit: 25,
+        search: 'pep',
+        sortBy: 'streak',
+        sortOrder: 'ASC',
+        includeInactive: true,
+      })
+      .subscribe();
+    const req = httpMock.expectOne((r) => r.url === `${api}/statistics/persons`);
+    const p = req.request.params;
+    expect([p.get('page'), p.get('limit'), p.get('search'), p.get('sortBy'), p.get('sortOrder'), p.get('includeInactive')])
+      .toEqual(['2', '25', 'pep', 'streak', 'ASC', 'true']);
+    req.flush({ data: [], meta: { total: 0, page: 2, limit: 25 } });
+  });
+
+  it('asks for the possible baixes only when the filter is on', () => {
+    service.persons(DEFAULT_STATISTICS_FILTERS, { page: 1, limit: 25, onlyOverStreak: true }).subscribe();
+    service.persons(DEFAULT_STATISTICS_FILTERS, { page: 2, limit: 25, onlyOverStreak: false }).subscribe();
+    const [on, off] = httpMock.match((r) => r.url === `${api}/statistics/persons`);
+    expect(on.request.params.get('onlyOverStreak')).toBe('true');
+    expect(off.request.params.has('onlyOverStreak')).toBe(false);
+    on.flush({ data: [] });
+    off.flush({ data: [] });
+  });
+
+  it('omits empty optional persons params', () => {
+    service.persons(DEFAULT_STATISTICS_FILTERS, { page: 1, limit: 25, search: '', includeInactive: false }).subscribe();
+    const req = httpMock.expectOne((r) => r.url === `${api}/statistics/persons`);
+    expect(req.request.params.keys().sort()).toEqual(['limit', 'page']);
+    req.flush({ data: [], meta: { total: 0, page: 1, limit: 25 } });
+  });
+
   it('lists the events of the period with the page filters and the summary', () => {
     let rows: unknown;
     service.events(FULL).subscribe((r) => (rows = r));

@@ -1,0 +1,175 @@
+<div class="mb-2">
+  <button
+    type="button"
+    class="link link-hover text-xs text-base-content/60"
+    data-testid="statistics-person-back"
+    (click)="back.emit()"
+  >
+    ← Persones
+  </button>
+</div>
+
+@if (detail.error()) {
+  <lib-alert variant="error"
+    >No s'ha pogut carregar el detall de la persona.</lib-alert
+  >
+} @else if (data(); as person) {
+  <div class="flex flex-col gap-4" [class.opacity-60]="detail.isLoading()">
+    <lib-card>
+      <div
+        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
+        data-testid="statistics-person-header"
+      >
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="font-serif text-2xl font-semibold">
+              {{ person.alias }}
+            </h3>
+            <lib-badge
+              size="sm"
+              [variant]="person.isActive ? 'success' : 'neutral'"
+              data-testid="statistics-person-status"
+              >{{ person.isActive ? 'Activa' : 'Inactiva' }}</lib-badge
+            >
+          </div>
+          <p
+            class="text-sm tabular-nums"
+            [class.text-error]="person.overThreshold"
+            [class.font-semibold]="person.overThreshold"
+            title="Events seguits sense venir ni respondre / llindar de la colla"
+            data-testid="statistics-person-streak"
+          >
+            {{ streakText() }}
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <lib-button
+            size="sm"
+            variant="neutral"
+            outline
+            [routerLink]="['/persons', person.personId]"
+            >Obre la fitxa</lib-button
+          >
+          <lib-button
+            size="sm"
+            outline
+            [variant]="person.isActive ? 'error' : 'primary'"
+            [loading]="saving()"
+            (clicked)="confirmOpen.set(true)"
+            >{{
+              person.isActive ? 'Marcar com a inactiva' : 'Marcar com a activa'
+            }}</lib-button
+          >
+        </div>
+      </div>
+    </lib-card>
+
+    <lib-card title="Cronologia">
+      <section data-testid="statistics-person-chronology">
+        <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <app-scope-pager
+            [seasons]="orderedSeasons()"
+            [value]="chartSeasonId()"
+            [showTotal]="false"
+            (valueChange)="setSeason($event)"
+          />
+          <lib-tabs
+            [tabs]="typeTabs"
+            [activeId]="chartType()"
+            ariaLabel="Tipus d'event de la cronologia"
+            (activeIdChange)="setType($event)"
+          />
+        </div>
+        <app-person-chronology-chart
+          [chronology]="chronology()"
+          [selectedEventId]="selectedEventId()"
+          (eventSelected)="selectedEventId.set($event)"
+        />
+        @if (selectedEvent(); as event) {
+          <div
+            class="mt-3 border-t border-base-content/10 pt-3"
+            data-testid="statistics-person-event"
+          >
+            <div class="mb-2 flex flex-wrap items-center gap-2 text-sm">
+              <span class="font-semibold tabular-nums">{{ event.date }}</span>
+              <lib-badge
+                size="xs"
+                [variant]="event.isPerformance ? 'accent' : 'primary'"
+                outline
+                >{{ event.typeText }}</lib-badge
+              >
+              <span
+                class="text-base-content/60"
+                data-testid="statistics-person-outcome"
+                >{{ event.outcomeText }}</span
+              >
+            </div>
+            @if (event.places.length > 0) {
+              <ul class="flex flex-wrap gap-1">
+                @for (place of event.places; track place.id) {
+                  <li data-testid="statistics-person-place">
+                    <lib-button
+                      size="xs"
+                      variant="neutral"
+                      outline
+                      (clicked)="preview.set(place.selection)"
+                    >
+                      {{ place.text }}
+                      @if (place.debut) {
+                        <span aria-hidden="true">★</span>
+                        <span class="sr-only">estrena</span>
+                      }
+                    </lib-button>
+                  </li>
+                }
+              </ul>
+            } @else if (event.attended) {
+              <p class="text-sm text-base-content/60">
+                No va ocupar cap posició de tronc ni de pinya en l'event.
+              </p>
+            }
+          </div>
+        } @else if (chronology().columns.length > 0) {
+          <p class="mt-2 text-xs text-base-content/60">
+            Cliqueu una columna per a veure les posicions d'eixe dia.
+          </p>
+        }
+      </section>
+    </lib-card>
+
+    <app-person-progression-grid
+      [events]="person.events"
+      [seasons]="seasons()"
+      [currentSeasonId]="currentSeasonId()"
+      (markerSelected)="preview.set($event)"
+    />
+  </div>
+
+  @if (preview(); as target) {
+    <app-figure-preview-modal
+      [open]="true"
+      [eventId]="target.eventId"
+      [templateId]="target.templateId"
+      [templateName]="target.templateName"
+      [segmentId]="target.segmentId"
+      [instanceId]="target.instanceId"
+      (closed)="preview.set(null)"
+    />
+  }
+
+  <app-statistics-person-active-confirm
+    [open]="confirmOpen()"
+    [alias]="person.alias"
+    [activate]="!person.isActive"
+    (confirmed)="confirmToggle()"
+    (cancelled)="confirmOpen.set(false)"
+  />
+} @else {
+  <div
+    class="flex justify-center py-8"
+    role="status"
+    aria-label="S'està carregant el detall de la persona"
+  >
+    <span class="loading loading-spinner loading-md"></span>
+  </div>
+}

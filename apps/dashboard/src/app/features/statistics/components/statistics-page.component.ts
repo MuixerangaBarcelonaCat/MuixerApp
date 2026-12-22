@@ -19,11 +19,13 @@ import {
 } from './statistics-filters.util';
 import { GeneralTabComponent } from './general-tab/general-tab.component';
 import { FiguresTabComponent } from './figures-tab/figures-tab.component';
+import { PersonsTabComponent } from './persons-tab/persons-tab.component';
 import { EventsTabComponent } from './events-tab/events-tab.component';
 
 const TABS: Record<StatisticsTabId, string> = {
   general: 'General',
   figures: 'Figures',
+  persons: 'Persones',
   events: 'Events',
 };
 
@@ -37,6 +39,7 @@ const TABS: Record<StatisticsTabId, string> = {
     PageHeaderComponent,
     GeneralTabComponent,
     FiguresTabComponent,
+    PersonsTabComponent,
     EventsTabComponent,
   ],
   templateUrl: './statistics-page.component.html',

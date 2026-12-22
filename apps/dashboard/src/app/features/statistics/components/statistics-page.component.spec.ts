@@ -146,6 +146,20 @@ describe('StatisticsPageComponent', () => {
     expect(el.querySelector('app-filter-bar')).toBeNull();
   });
 
+  it('has no filter bar on «Persones»', async () => {
+    const el = await open('/statistics?tab=persons');
+    expect(el.querySelector('app-statistics-persons-tab')).not.toBeNull();
+    expect(el.querySelector('app-filter-bar')).toBeNull();
+  });
+
+  it('«Persones» ignores the page filters left in the URL', async () => {
+    await open('/statistics?tab=persons&tagIds=tag-1&eventType=ASSAIG');
+    expect(persons).toHaveBeenLastCalledWith(
+      { seasonId: null, allHistory: false, eventType: null, tagIds: [] },
+      expect.objectContaining({ page: 1 }),
+    );
+  });
+
   it('mounts the figures tab and the events tab', async () => {
     let el = await open('/statistics?tab=figures');
     expect(

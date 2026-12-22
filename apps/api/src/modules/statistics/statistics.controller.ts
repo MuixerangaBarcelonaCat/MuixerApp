@@ -8,6 +8,7 @@ import {
 import { UserRole } from '@muixer/shared';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { StatisticsFilterDto } from './dto/statistics-filter.dto';
+import { StatisticsPersonsQueryDto } from './dto/statistics-persons-query.dto';
 import { StatisticsService } from './statistics.service';
 
 @ApiTags('statistics')
@@ -45,6 +46,37 @@ export class StatisticsController {
   })
   getRankings(@Query() filter: StatisticsFilterDto) {
     return this.statisticsService.getRankings(filter);
+  }
+
+  @Get('persons')
+  @ApiOperation({
+    summary:
+      'Persones: assistències del període, últimes assistències, ratxa i resum de la colla',
+    description:
+      "Cada fila porta els assistits i el % d'assistència del període, i les últimes 10 assistències (tots dos tipus d'event, ignorant el filtre de tipus). L'última assistència i la ratxa es calculen sobre tot l'historial; la ratxa es compara amb els llindars de la colla. El resum no depèn de la cerca ni de la pàgina: les persones diferents (adults/xicalla) i el recompte per gènere (sense gènere = «unknown») compten qui ha assistit en el període. Les inactives només ixen amb includeInactive (i si han participat en el període). summary.overStreakCount compta les possibles baixes: persones actives i no provisionals que passen el llindar de ratxa, siga quina siga la temporada, el tipus o les etiquetes; amb onlyOverStreak les files són eixes persones (la cerca, l'ordre i la paginació s'hi apliquen).",
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Llista paginada de files per persona, més el resum',
+  })
+  getPersons(@Query() query: StatisticsPersonsQueryDto) {
+    return this.statisticsService.getPersons(query);
+  }
+
+  @Get('persons/:personId')
+  @ApiOperation({
+    summary: "Detall d'una persona: ratxa i tot l'historial d'events",
+    description:
+      "Sense filtres: tot l'historial i tots dos tipus d'event. Una estrena («debut») és la primera actuació registrada i assistida en una posició d'una figura.",
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Ratxa i llindars de la colla, si és una possible baixa, i els events (més antic primer) amb el resultat i els llocs de tronc i pinya ocupats; les direccions no hi són',
+  })
+  @ApiResponse({ status: 404, description: 'Persona no trobada' })
+  getPersonDetail(@Param('personId', ParseUUIDPipe) personId: string) {
+    return this.statisticsService.getPersonDetail(personId);
   }
 
   @Get('figures')

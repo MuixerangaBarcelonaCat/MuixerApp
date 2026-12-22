@@ -1,13 +1,18 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { AttendanceStatus, EventType, PaginatedResponse, StatisticsFact, GeneralBucket, GeneralStatistics, EventsResponse, EventStatistics, buildEventStatistics, buildEventsSummary, EVENT_BASELINE_EVENTS, FigureDetail, FiguresResponse, FigureRankingGroup, RankingsResponse, buildFigureRankings, buildPersonRanking, buildGeneralStatistics, buildFigureDetail, buildFigureList, buildFiguresSummary, monthBuckets } from '@muixer/shared';
+import { AttendanceStatus, EventType, PaginatedResponse, PersonListRow, PersonsResponse, PersonStatisticsDetail, StatisticsFact, GeneralBucket, GeneralStatistics, StreakThresholds, EventsResponse, EventStatistics, buildEventStatistics, buildEventsSummary, EVENT_BASELINE_EVENTS, FigureDetail, FiguresResponse, FigureRankingGroup, RankingsResponse, buildFigureRankings, buildPersonRanking, buildPersonHistory, buildPersonList, buildAbsenceStreak, exceedsStreakThreshold, buildPersonsSummary, PERSON_RECENT_EVENTS, buildGeneralStatistics, buildFigureDetail, buildFigureList, buildFiguresSummary, monthBuckets, streakSeverity } from '@muixer/shared';
 import { CollaSettingsService } from '../colla-settings/colla-settings.service';
 import { addDaysToDateOnly, getLocalToday } from '../../common/utils/date.util';
 import { StatisticsFilterDto } from './dto/statistics-filter.dto';
+import { StatisticsPersonsQueryDto } from './dto/statistics-persons-query.dto';
+import { StatisticsPersonSortField } from './constants/statistics-sort.constants';
 import {
   StatisticsFactsRepository,
   StatisticsPersonSummary,
   StatisticsRange,
 } from './statistics-facts.repository';
+
+const normalize = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** A tag filter limits what is shown to the matching population. */
 const isPopulationFiltered = (range: StatisticsRange) => !!range.tagIds?.length;
@@ -100,6 +105,151 @@ export class StatisticsService {
           ? range.to
           : addDaysToDateOnly(seasons[i + 1].from, -1),
     }));
+  }
+
+  /**
+   * «Persones» list. Attended and the rate follow the filters; the last attendance, the absence
+   * streak and the recent dots are read over the whole history and both types, so they say how
+   * the person is doing today. The summary covers everyone who attended in the period: not the
+   * search term, not the page. Its `overStreakCount` is the exception: every active,
+   * non-provisional person over the threshold, which `onlyOverStreak` turns into the rows.
+   */
+  async getPersons(query: StatisticsPersonsQueryDto): Promise<PersonsResponse> {
+    const range: StatisticsRange = {
+      ...(await this.repository.resolveRange(query)),
+      includeInactive: query.includeInactive ?? false,
+    };
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 25;
+    const [everyone, candidates, settings] = await Promise.all([
+      this.repository.findListPersons(range),
+      this.repository.findStreakCandidates(),
+      this.collaSettings.get(),
+    ]);
+    const thresholds = settings.absenceStreakThresholds;
+    // Possible baixes say how the colla is doing today: no season, type or tag applies.
+    const candidateHistory = candidates.length
+      ? await this.repository.findStreakAttendances(candidates.map((p) => p.id))
+      : [];
+    const overIds = new Set(
+      buildPersonList({
+        persons: candidates,
+        attendances: [],
+        history: candidateHistory,
+        lastAttendedDates: new Map(),
+        recent: [],
+        thresholds,
+      })
+        .filter((row) => row.overThreshold)
+        .map((row) => row.personId),
+    );
+    const listed = query.onlyOverStreak
+      ? candidates.filter((p) => overIds.has(p.id))
+      : everyone;
+
+    // A possible baixa may be outside the season list: its row needs its attendance too.
+    const readIds = [...new Set([...everyone, ...listed].map((p) => p.id))];
+    const attendances = readIds.length
+      ? await this.repository.findAttendances(range, readIds)
+      : [];
+    const summary = {
+      ...buildPersonsSummary(everyone, attendances),
+      overStreakCount: overIds.size,
+    };
+    const needle = query.search ? normalize(query.search.trim()) : '';
+    const matched = listed.filter(
+      (p) => !needle || normalize(p.alias).includes(needle),
+    );
+
+    const sortBy = query.sortBy ?? 'attended';
+    const direction = (query.sortOrder ?? 'DESC') === 'ASC' ? 1 : -1;
+    // Streak and last date are read for every match only when they decide the order.
+    const sortNeedsHistory =
+      sortBy === 'streak' || sortBy === 'lastAttendedDate';
+    const matchedIds = matched.map((p) => p.id);
+    const [sortHistory, sortLastDates] = sortNeedsHistory
+      ? await Promise.all([
+          this.repository.findStreakAttendances(matchedIds),
+          this.repository.findLastAttendanceDates(matchedIds),
+        ])
+      : [[], new Map<string, string>()];
+    const rows = buildPersonList({
+      persons: matched,
+      attendances,
+      history: sortHistory,
+      lastAttendedDates: sortLastDates,
+      recent: [],
+      thresholds,
+    });
+    const value = sortValue(sortBy, thresholds);
+    rows.sort((a, b) => {
+      const diff = sortBy === 'alias' ? 0 : compareNullable(value(a), value(b));
+      if (diff !== 0) return diff * direction;
+      const byAlias = a.alias.localeCompare(b.alias, 'ca', {
+        sensitivity: 'base',
+      });
+      return sortBy === 'alias' ? byAlias * direction : byAlias;
+    });
+
+    // Only the page needs the full row: its streak, last date and recent dots.
+    const pageRows = rows.slice((page - 1) * limit, page * limit);
+    if (pageRows.length === 0)
+      return { data: [], meta: { total: rows.length, page, limit }, summary };
+    const pageIds = pageRows.map((r) => r.personId);
+    const [history, lastAttendedDates, recent] = await Promise.all([
+      sortNeedsHistory
+        ? Promise.resolve(
+            sortHistory.filter((h) => pageIds.includes(h.personId)),
+          )
+        : this.repository.findStreakAttendances(pageIds),
+      sortNeedsHistory
+        ? Promise.resolve(sortLastDates)
+        : this.repository.findLastAttendanceDates(pageIds),
+      this.repository.findRecentAttendances(pageIds, PERSON_RECENT_EVENTS),
+    ]);
+    const byId = new Map(matched.map((p) => [p.id, p]));
+    const data = buildPersonList({
+      persons: pageIds.map((id) => byId.get(id)!),
+      attendances,
+      history,
+      lastAttendedDates,
+      recent,
+      thresholds,
+    });
+
+    return { data, meta: { total: rows.length, page, limit }, summary };
+  }
+
+  /** Detail panel: the streak and every event of the person, whole history and both types. */
+  async getPersonDetail(personId: string): Promise<PersonStatisticsDetail> {
+    const person = (await this.repository.findPersonSummaries([personId])).get(
+      personId,
+    );
+    if (!person) throw new NotFoundException('Persona no trobada');
+    const range = await this.repository.resolveRange({ allHistory: true });
+    const [attendances, facts, streakAttendances, settings] = await Promise.all(
+      [
+        this.repository.findAttendances(range, [personId]),
+        this.repository.findHistoryFacts([personId]),
+        this.repository.findStreakAttendances([personId]),
+        this.collaSettings.get(),
+      ],
+    );
+    const streak = buildAbsenceStreak(streakAttendances);
+    const thresholds = settings.absenceStreakThresholds;
+
+    return {
+      personId,
+      alias: person.alias,
+      isActive: person.isActive,
+      streak,
+      thresholds,
+      overThreshold:
+        person.isActive &&
+        !person.isProvisional &&
+        exceedsStreakThreshold(streak, thresholds),
+      events: buildPersonHistory(attendances, facts),
+    };
   }
 
   /**
@@ -291,4 +441,31 @@ function wholeList<T>(rows: T[]): PaginatedResponse<T> {
     data: rows,
     meta: { total: rows.length, page: 1, limit: rows.length },
   };
+}
+
+function sortValue(
+  field: StatisticsPersonSortField,
+  thresholds: StreakThresholds,
+): (row: PersonListRow) => number | string | null {
+  switch (field) {
+    case 'streak':
+      return (row) => streakSeverity(row.streak, thresholds);
+    case 'lastAttendedDate':
+      return (row) => row.lastAttendedDate;
+    case 'attended':
+      return (row) => row.attended;
+    default:
+      return () => null;
+  }
+}
+
+/** Nulls sort lowest. */
+function compareNullable(
+  a: number | string | null,
+  b: number | string | null,
+): number {
+  if (a === b) return 0;
+  if (a === null) return -1;
+  if (b === null) return 1;
+  return a < b ? -1 : 1;
 }
