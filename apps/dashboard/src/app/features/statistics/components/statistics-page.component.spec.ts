@@ -146,6 +146,17 @@ describe('StatisticsPageComponent', () => {
     expect(el.querySelector('app-filter-bar')).toBeNull();
   });
 
+  it('mounts the figures tab and the events tab', async () => {
+    let el = await open('/statistics?tab=figures');
+    expect(
+      el.querySelector('app-statistics-figures-tab')?.textContent,
+    ).toContain("No s'ha fet cap figura en este període.");
+    el = await open('/statistics?tab=events');
+    expect(
+      el.querySelector('app-statistics-events-tab')?.textContent,
+    ).toContain('No hi ha cap event en este període.');
+  });
+
   it('ignores an unknown tab id', async () => {
     await open('/statistics?tab=directions');
     const page = harness.routeDebugElement

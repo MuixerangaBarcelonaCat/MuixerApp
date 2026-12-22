@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { EventsResponse, EventStatistics, GeneralStatistics, RankingsResponse } from '@muixer/shared';
+import { EventsResponse, EventStatistics, FigureDetail, FiguresResponse, GeneralStatistics, RankingsResponse } from '@muixer/shared';
 import { ApiService } from '../../../core/services/api.service';
 import {
   StatisticsFilters,
@@ -24,6 +24,23 @@ export class StatisticsApiService extends ApiService {
   /** General rankings: persons by attendances, most done figures per type and per height. */
   rankings(filters: StatisticsFilters): Observable<RankingsResponse> {
     return this.get<RankingsResponse>('/statistics/rankings', {
+      params: filterParams(filters),
+    });
+  }
+
+  /** «Figures»: figures done in the period, most times first, plus the figures-per-event summary. */
+  figures(filters: StatisticsFilters): Observable<FiguresResponse> {
+    return this.get<FiguresResponse>('/statistics/figures', {
+      params: filterParams(filters),
+    });
+  }
+
+  /** One figure: times and its occurrences per event (404 when it was not done in the period). */
+  figureDetail(
+    templateId: string,
+    filters: StatisticsFilters,
+  ): Observable<FigureDetail> {
+    return this.get<FigureDetail>(`/statistics/figures/${templateId}`, {
       params: filterParams(filters),
     });
   }

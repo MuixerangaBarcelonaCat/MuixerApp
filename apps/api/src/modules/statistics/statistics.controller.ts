@@ -47,6 +47,44 @@ export class StatisticsController {
     return this.statisticsService.getRankings(filter);
   }
 
+  @Get('figures')
+  @ApiOperation({
+    summary:
+      'Figures fetes en el període, ordenades per vegades, amb el resum de figures per event',
+    description:
+      "Una figura és una plantilla amb algun lloc de tronc o pinya ocupat per algú que va vindre; les instàncies d'una mateixa plantilla en un event compten una sola vegada en el resum. «summary»: mitjana de figures per assaig i per actuació del període (els events sense figures compten 0; null si no n'hi ha del tipus) i figures diferents fetes. Amb un filtre d'etiquetes només compten els llocs ocupats per persones amb l'etiqueta, i per això les mitjanes queden esbiaixades a la baixa.",
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Llista sencera (una sola pàgina) més el resum: per figura, vegades en assaig i en actuació (una per instància), última vegada i persones diferents',
+  })
+  getFigures(@Query() filter: StatisticsFilterDto) {
+    return this.statisticsService.getFigures(filter);
+  }
+
+  @Get('figures/:templateId')
+  @ApiOperation({
+    summary:
+      "Detall d'una figura: cronologia per event, amb qui va fer cada lloc",
+    description:
+      'Les ocurrències van del més recent al més antic, una per event, amb una entrada per instància (segment i etiqueta). Cada instància té els llocs: posicions de pinya (Mans, Laterals, Vents…), pisos del tronc (Base, Pis {z}) i direccions (Figura, Pinya, Xicalla). Només compten les persones que van vindre; les inactives hi són, marcades.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Xifres de la figura i ocurrències per event',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'La figura no té cap participació en el període',
+  })
+  getFigureDetail(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Query() filter: StatisticsFilterDto,
+  ) {
+    return this.statisticsService.getFigureDetail(templateId, filter);
+  }
+
   @Get('events')
   @ApiOperation({
     summary:

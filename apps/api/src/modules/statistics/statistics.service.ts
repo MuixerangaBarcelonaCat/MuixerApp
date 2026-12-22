@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { AttendanceStatus, EventType, PaginatedResponse, StatisticsFact, GeneralBucket, GeneralStatistics, EventsResponse, EventStatistics, buildEventStatistics, buildEventsSummary, EVENT_BASELINE_EVENTS, FigureRankingGroup, RankingsResponse, buildFigureRankings, buildPersonRanking, buildGeneralStatistics, monthBuckets } from '@muixer/shared';
+import { AttendanceStatus, EventType, PaginatedResponse, StatisticsFact, GeneralBucket, GeneralStatistics, EventsResponse, EventStatistics, buildEventStatistics, buildEventsSummary, EVENT_BASELINE_EVENTS, FigureDetail, FiguresResponse, FigureRankingGroup, RankingsResponse, buildFigureRankings, buildPersonRanking, buildGeneralStatistics, buildFigureDetail, buildFigureList, buildFiguresSummary, monthBuckets } from '@muixer/shared';
 import { CollaSettingsService } from '../colla-settings/colla-settings.service';
 import { addDaysToDateOnly, getLocalToday } from '../../common/utils/date.util';
 import { StatisticsFilterDto } from './dto/statistics-filter.dto';
@@ -103,6 +103,24 @@ export class StatisticsService {
   }
 
   /**
+   * «Figures» list: every figure done in the period, most times first (one page, unpaginated),
+   * with the figures per event: a template counts once per event, over every computable event of
+   * the period and type (the same events as the «Events» tab, so events with none count 0).
+   */
+  async getFigures(filter: StatisticsFilterDto): Promise<FiguresResponse> {
+    const [facts, events] = await Promise.all([
+      this.figureFacts(filter),
+      this.repository
+        .resolveRange(filter)
+        .then((range) => this.repository.findEventsInRange(range)),
+    ]);
+    return {
+      ...wholeList(buildFigureList(facts)),
+      summary: buildFiguresSummary(facts, events),
+    };
+  }
+
+  /**
    * «General» rankings, every list already cut to its top N. Persons follow every filter (inactive
    * ones included: they were part of the team then). Figures ignore the event type — each list is
    * fixed to a type or to both — and a tag filter keeps only the tagged persons' placements.
@@ -151,6 +169,58 @@ export class StatisticsService {
       persons: buildPersonRanking(attendances, people),
       ...buildFigureRankings(figureFacts, heights),
     };
+  }
+
+  /**
+   * One figure: times and, per event, each instance with who held every floor and where it sits.
+   * 404 when it has no attended placement in range.
+   */
+  async getFigureDetail(
+    templateId: string,
+    filter: StatisticsFilterDto,
+  ): Promise<FigureDetail> {
+    const facts = (await this.figureFacts(filter)).filter(
+      (f) =>
+        f.templateId === templateId &&
+        f.attendanceStatus === AttendanceStatus.ASSISTIT,
+    );
+    if (facts.length === 0)
+      throw new NotFoundException(
+        'Esta figura no té cap participació en el període',
+      );
+    const [people, segments] = await Promise.all([
+      this.repository.findPersonSummaries([
+        ...new Set(facts.map((f) => f.personId)),
+      ]),
+      this.repository.findSegmentsOfEvents([
+        ...new Set(facts.map((f) => f.eventId)),
+      ]),
+    ]);
+    const detail = buildFigureDetail(templateId, facts, people, segments);
+    if (!detail)
+      throw new NotFoundException(
+        'Esta figura no té cap participació en el període',
+      );
+    return detail;
+  }
+
+  /**
+   * Facts of the period (type filter applied), restricted to the tagged persons when tags are
+   * set. Inactive persons count: their places and directions were real.
+   */
+  private async figureFacts(
+    filter: StatisticsFilterDto,
+  ): Promise<StatisticsFact[]> {
+    const range: StatisticsRange = {
+      ...(await this.repository.resolveRange(filter)),
+      includeInactive: true,
+    };
+    if (range.from > range.to) return [];
+    const facts = await this.repository.findFacts(range);
+    const population = isPopulationFiltered(range)
+      ? await this.repository.findPopulation(range)
+      : null;
+    return restrictToPopulation(facts, population);
   }
 
   /** «Events»: computable events of the period (type filter applied), newest first (one page, unpaginated), with the summary of that same list. */

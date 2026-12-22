@@ -392,6 +392,102 @@ describe('StatisticsService', () => {
     });
   });
 
+  describe('getFigures', () => {
+    it('lists figures from attended tronc/pinya facts, inactive persons included', async () => {
+      repo.findFacts.mockResolvedValue([
+        fact({ personId: 'p1' }),
+        fact({
+          personId: 'inactive',
+          instanceId: 'i2',
+          eventType: EventType.ACTUACIO,
+        }),
+        fact({
+          personId: 'p2',
+          zone: FigureZone.DIRECTION,
+          positionType: 'direccio-tronc',
+        }),
+      ]);
+      expect((await service.getFigures({})).data).toEqual([
+        {
+          templateId: 't1',
+          templateName: 'Pilar',
+          timesRehearsal: 1,
+          timesPerformance: 1,
+          lastDate: '2026-10-01',
+          distinctPersons: 2,
+        },
+      ]);
+      expect(repo.findPopulation).not.toHaveBeenCalled();
+    });
+
+    it('summarises figures per event of the period, a template once per event', async () => {
+      const event = (eventId: string, eventType: EventType) => ({
+        eventId,
+        eventDate: '2026-10-01',
+        eventType,
+        title: eventId,
+        attended: 10,
+        typeAverage: null,
+        figures: 0,
+      });
+      repo.findEventsInRange.mockResolvedValue([
+        event('e1', EventType.ASSAIG),
+        event('e2', EventType.ASSAIG),
+        event('e3', EventType.ACTUACIO),
+      ]);
+      repo.findFacts.mockResolvedValue([
+        // e1: eleven instances of the same template are one figure
+        ...Array.from({ length: 11 }, (_, i) =>
+          fact({ eventId: 'e1', instanceId: `i${i}`, personId: `p${i}` }),
+        ),
+        fact({
+          eventId: 'e1',
+          instanceId: 'x',
+          templateId: 't2',
+          templateName: 'Altra',
+        }),
+      ]);
+      const response = await service.getFigures({});
+      expect(response.summary).toEqual({
+        avgFiguresRehearsal: 1,
+        avgFiguresPerformance: 0,
+        distinctFigures: 2,
+      });
+      expect(repo.findEventsInRange).toHaveBeenCalledWith(range);
+    });
+
+    it('with tags, restricts to the tagged population, inactive persons included', async () => {
+      repo.resolveRange.mockResolvedValue({ ...range, tagIds: ['tag'] });
+      repo.findPopulation.mockResolvedValue([{ id: 'p1', alias: 'Pep' }]);
+      repo.findFacts.mockResolvedValue([
+        fact({ personId: 'p1' }),
+        fact({ personId: 'p2' }),
+      ]);
+      const { data: rows } = await service.getFigures({ tagIds: ['tag'] });
+      expect(rows[0].distinctPersons).toBe(1);
+      expect(repo.findPopulation).toHaveBeenCalledWith(
+        expect.objectContaining({ includeInactive: true }),
+      );
+    });
+
+    it('an empty range gives an empty list and an empty summary', async () => {
+      repo.resolveRange.mockResolvedValue({
+        ...range,
+        from: '2026-12-14',
+        to: '2026-12-13',
+      });
+      expect(await service.getFigures({})).toEqual({
+        data: [],
+        meta: { total: 0, page: 1, limit: 0 },
+        summary: {
+          avgFiguresRehearsal: null,
+          avgFiguresPerformance: null,
+          distinctFigures: 0,
+        },
+      });
+    });
+  });
+
   describe('getRankings', () => {
     it('ranks persons by attended with the request event type, inactive persons included', async () => {
       repo.resolveRange.mockResolvedValue({
@@ -482,6 +578,130 @@ describe('StatisticsService', () => {
           ALL: emptyGroup,
         },
       });
+    });
+  });
+
+  describe('getFigureDetail', () => {
+    it('gives the occurrences with person summaries and segment labels, inactive flagged', async () => {
+      repo.findFacts.mockResolvedValue([
+        fact({ personId: 'p1' }),
+        fact({
+          personId: 'p3',
+          zone: FigureZone.TRONC,
+          z: 1,
+          positionType: 'segona',
+        }),
+        fact({
+          personId: 'p2',
+          zone: FigureZone.DIRECTION,
+          positionType: 'direccio-xicalla',
+        }),
+        fact({
+          personId: 'p4',
+          templateId: 't2',
+          instanceId: 'i9',
+          eventId: 'e9',
+        }),
+      ]);
+      repo.findPersonSummaries.mockResolvedValue(
+        new Map([
+          ['p1', { alias: 'Pep', isActive: true, isProvisional: false }],
+          ['p2', { alias: 'Marta', isActive: true, isProvisional: false }],
+          ['p3', { alias: 'Sergi', isActive: false, isProvisional: false }],
+        ]),
+      );
+      repo.findSegmentsOfEvents.mockResolvedValue([
+        {
+          segmentId: 's1',
+          name: 'Bloc A',
+          instances: [
+            {
+              instanceId: 'i1',
+              label: null,
+              figureMode: FigureMode.COMPLETA,
+              templateName: 'Pilar',
+            },
+          ],
+        },
+      ]);
+      const detail = await service.getFigureDetail('t1', {});
+      expect(repo.findPersonSummaries).toHaveBeenCalledWith(['p1', 'p3', 'p2']);
+      expect(repo.findSegmentsOfEvents).toHaveBeenCalledWith(['e1']);
+      expect(detail.occurrences).toEqual([
+        {
+          eventId: 'e1',
+          date: '2026-10-01',
+          type: EventType.ASSAIG,
+          instances: [
+            {
+              segmentId: 's1',
+              instanceId: 'i1',
+              segmentLabel: 'Bloc A',
+              floors: [
+                {
+                  key: 'pinya:vent',
+                  group: 'PINYA',
+                  label: 'Vent',
+                  persons: [{ personId: 'p1', alias: 'Pep', isActive: true }],
+                },
+                {
+                  key: 'pis-1',
+                  group: 'TRONC',
+                  label: 'Pis 1',
+                  persons: [
+                    { personId: 'p3', alias: 'Sergi', isActive: false },
+                  ],
+                },
+                {
+                  key: 'direccio-XICALLA',
+                  group: 'DIRECTION',
+                  label: 'Xicalla',
+                  persons: [{ personId: 'p2', alias: 'Marta', isActive: true }],
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('throws NotFoundException when the figure has no attended facts in range', async () => {
+      repo.findFacts.mockResolvedValue([
+        fact({ attendanceStatus: AttendanceStatus.PENDENT }),
+      ]);
+      await expect(service.getFigureDetail('t1', {})).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(
+        service.getFigureDetail('unknown', {}),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repo.findSegmentsOfEvents).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException, never a 500, for an empty range', async () => {
+      repo.resolveRange.mockResolvedValue({
+        ...range,
+        from: '2026-12-14',
+        to: '2026-12-13',
+      });
+      await expect(service.getFigureDetail('t1', {})).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('with tags, drops untagged persons from the floors', async () => {
+      repo.resolveRange.mockResolvedValue({ ...range, tagIds: ['tag'] });
+      repo.findPopulation.mockResolvedValue([{ id: 'p1', alias: 'Pep' }]);
+      repo.findFacts.mockResolvedValue([
+        fact({ personId: 'p1' }),
+        fact({ personId: 'p2' }),
+      ]);
+      const detail = await service.getFigureDetail('t1', { tagIds: ['tag'] });
+      expect(
+        detail.occurrences[0].instances[0].floors[0].persons.map(
+          (p) => p.personId,
+        ),
+      ).toEqual(['p1']);
     });
   });
 

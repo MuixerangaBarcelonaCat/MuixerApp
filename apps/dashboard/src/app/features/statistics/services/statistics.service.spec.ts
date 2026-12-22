@@ -73,6 +73,18 @@ describe('StatisticsApiService', () => {
     expect(rows).toEqual({ data: [{ eventId: 'e1' }], meta: { total: 1, page: 1, limit: 1 }, summary });
   });
 
+  it('reads the figures list with its summary', () => {
+    let response: unknown;
+    service.figures(DEFAULT_STATISTICS_FILTERS).subscribe((r) => (response = r));
+    const body = {
+      data: [{ templateId: 't1' }],
+      meta: { total: 1, page: 1, limit: 1 },
+      summary: { avgFiguresRehearsal: 2, avgFiguresPerformance: null, distinctFigures: 1 },
+    };
+    httpMock.expectOne(`${api}/statistics/figures`).flush(body);
+    expect(response).toEqual(body);
+  });
+
   it('reads one event with no query params', () => {
     service.eventStatistics('e1').subscribe();
     const req = httpMock.expectOne((r) => r.url === `${api}/statistics/events/e1`);

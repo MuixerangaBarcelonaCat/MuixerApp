@@ -31,6 +31,16 @@ describe('StatisticsController', () => {
     expect(service.getOverview).toHaveBeenCalledWith({ seasonId: 's1' });
   });
 
+  it('passes the figures filter through to the service', async () => {
+    await controller.getFigures({ seasonId: 's1' });
+    expect(service.getFigures).toHaveBeenCalledWith({ seasonId: 's1' });
+  });
+
+  it('passes the template id and filter through for the figure detail', async () => {
+    await controller.getFigureDetail('t1', { seasonId: 's1' });
+    expect(service.getFigureDetail).toHaveBeenCalledWith('t1', { seasonId: 's1' });
+  });
+
   it('passes the events filter through to the service', async () => {
     await controller.getEvents({ seasonId: 's1' });
     expect(service.getEvents).toHaveBeenCalledWith({ seasonId: 's1' });

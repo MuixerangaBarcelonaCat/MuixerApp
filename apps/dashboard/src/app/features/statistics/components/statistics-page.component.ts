@@ -18,10 +18,12 @@ import {
   tabFromQueryParams,
 } from './statistics-filters.util';
 import { GeneralTabComponent } from './general-tab/general-tab.component';
+import { FiguresTabComponent } from './figures-tab/figures-tab.component';
 import { EventsTabComponent } from './events-tab/events-tab.component';
 
 const TABS: Record<StatisticsTabId, string> = {
   general: 'General',
+  figures: 'Figures',
   events: 'Events',
 };
 
@@ -34,6 +36,7 @@ const TABS: Record<StatisticsTabId, string> = {
     TabsComponent,
     PageHeaderComponent,
     GeneralTabComponent,
+    FiguresTabComponent,
     EventsTabComponent,
   ],
   templateUrl: './statistics-page.component.html',

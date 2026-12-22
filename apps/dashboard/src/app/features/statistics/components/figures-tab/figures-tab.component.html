@@ -1,0 +1,175 @@
+@if (selectedTemplateId(); as templateId) {
+  <app-figure-detail-view
+    [templateId]="templateId"
+    [seasons]="seasons()"
+    [currentSeasonId]="currentSeasonId()"
+    [initialScope]="listScope()"
+    [initialType]="listType()"
+    (back)="closeDetail()"
+  />
+} @else {
+  <div class="flex flex-col gap-4">
+    <div
+      class="grid grid-cols-1 gap-3 sm:grid-cols-3"
+      data-testid="statistics-figures-summary"
+      [class.opacity-60]="list.isLoading()"
+    >
+      @for (card of summaryCards(); track card.label) {
+        <lib-card>
+          <div class="text-xs font-medium text-base-content/60">
+            {{ card.label }}
+          </div>
+          <div class="text-2xl font-bold tabular-nums">{{ card.value }}</div>
+        </lib-card>
+      }
+    </div>
+
+    <div data-testid="figures-timeline" [class.opacity-60]="timelineLoading()">
+      <lib-card title="Figures per event">
+        <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <app-scope-pager
+            [seasons]="seasons()"
+            [value]="timelinePagerValue()"
+            [showTotal]="false"
+            (valueChange)="setTimelineScope($event)"
+          />
+          <lib-tabs
+            [tabs]="typeTabs"
+            [activeId]="timelineType()"
+            ariaLabel="Tipus d'event de la cronologia"
+            (activeIdChange)="setTimelineType($event)"
+          />
+          <span
+            class="tooltip tooltip-left ml-auto cursor-help text-base-content/60"
+            tabindex="0"
+            role="note"
+            data-tip="Cada barra són les figures diferents fetes en un event (una figura compta una vegada encara que es faça més vegades); la línia és la mitjana acumulada dels events anteriors del mateix tipus dins de la temporada."
+            aria-label="Cada barra són les figures diferents fetes en un event; la línia és la mitjana acumulada dels events anteriors del mateix tipus."
+          >
+            <lucide-icon [img]="InfoIcon" [size]="14" aria-hidden="true" />
+          </span>
+        </div>
+        @if (timelineEvents.error()) {
+          <lib-alert variant="error"
+            >No s'ha pogut carregar la cronologia.</lib-alert
+          >
+        } @else if (hasTimeline()) {
+          <app-event-timeline-chart
+            [points]="timeline()"
+            valueLabel="Figures"
+            averageLabel="Mitjana acumulada de la temporada"
+          />
+        } @else if (timelineLoading()) {
+          <div
+            class="flex justify-center py-8"
+            role="status"
+            aria-label="S'està carregant la cronologia"
+          >
+            <span class="loading loading-spinner loading-md"></span>
+          </div>
+        } @else {
+          <lib-empty-state message="No hi ha events en esta temporada." />
+        }
+      </lib-card>
+    </div>
+
+    <lib-card title="Figures treballades">
+      <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <app-scope-pager
+          [seasons]="seasons()"
+          [value]="listPagerValue()"
+          (valueChange)="setListScope($event)"
+        />
+        <lib-tabs
+          [tabs]="typeTabs"
+          [activeId]="listType()"
+          ariaLabel="Tipus d'event de les figures"
+          (activeIdChange)="setListType($event)"
+        />
+        <div
+          class="w-full sm:ml-auto sm:w-64"
+          data-testid="statistics-figures-search"
+        >
+          <lib-input
+            size="sm"
+            ariaLabel="Cerca figures"
+            placeholder="Cerca figures..."
+            [icon]="SearchIcon"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event ?? '')"
+          />
+        </div>
+      </div>
+      <p
+        class="mb-2 flex flex-wrap items-center gap-x-2 text-xs text-base-content/60"
+      >
+        <span>Ordenades per vegades fetes. Un clic obri el detall.</span>
+        <span class="inline-flex items-center gap-1"
+          ><span class="size-2.5 rounded-sm bg-primary"></span>assajos</span
+        >
+        <span class="inline-flex items-center gap-1"
+          ><span class="size-2.5 rounded-sm bg-accent"></span>actuacions</span
+        >
+      </p>
+      @if (list.error()) {
+        <lib-alert variant="error"
+          >No s'han pogut carregar les figures.</lib-alert
+        >
+      } @else if (list.isLoading() && !hasFigures()) {
+        <div
+          class="flex justify-center py-8"
+          role="status"
+          aria-label="S'estan carregant les figures"
+        >
+          <span class="loading loading-spinner loading-md"></span>
+        </div>
+      } @else if (!hasFigures()) {
+        <lib-empty-state message="No s'ha fet cap figura en este període." />
+      } @else if (figureRows().length === 0) {
+        <p class="text-sm text-base-content/60">
+          Cap figura coincideix amb la cerca.
+        </p>
+      } @else {
+        <ul
+          class="grid max-h-[32rem] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-3"
+          [class.opacity-60]="list.isLoading()"
+        >
+          @for (figure of figureRows(); track figure.templateId) {
+            <li>
+              <button
+                type="button"
+                class="h-full w-full rounded-box border border-base-content/10 px-3 py-2 text-left text-base-content transition-colors hover:bg-base-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                data-testid="statistics-figure"
+                (click)="selectFigure(figure.templateId)"
+              >
+                <span class="flex items-baseline justify-between gap-2 text-sm">
+                  <b class="truncate">{{ figure.name }}</b>
+                  <span class="shrink-0 text-xs text-base-content/60">{{
+                    figure.last
+                  }}</span>
+                </span>
+                <span
+                  class="my-1.5 flex h-2.5 overflow-hidden rounded-full"
+                  aria-hidden="true"
+                  [style.width]="figure.width"
+                >
+                  <span
+                    class="bg-primary"
+                    [style.width]="figure.rehearsalWidth"
+                  ></span>
+                  <span
+                    class="bg-accent"
+                    [style.width]="figure.performanceWidth"
+                  ></span>
+                </span>
+                <span class="block text-xs text-base-content/60">{{
+                  figure.caption
+                }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </lib-card>
+  </div>
+}
