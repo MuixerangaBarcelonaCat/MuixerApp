@@ -1,0 +1,151 @@
+<div class="flex flex-col gap-4">
+  <div
+    class="grid grid-cols-2 gap-3 lg:grid-cols-4"
+    data-testid="events-kpis"
+    [class.opacity-60]="list.isLoading()"
+  >
+    @for (kpi of kpis(); track kpi.label) {
+      <lib-card>
+        <div class="text-xs font-medium text-base-content/60">
+          {{ kpi.label }}
+        </div>
+        <div class="text-2xl font-bold tabular-nums">{{ kpi.value }}</div>
+      </lib-card>
+    }
+  </div>
+
+  <div data-testid="events-timeline">
+    <lib-card title="Cronologia d'events">
+      <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <app-scope-pager
+          [seasons]="seasons()"
+          [value]="timelinePagerValue()"
+          [showTotal]="false"
+          (valueChange)="setTimelineScope($event)"
+        />
+        <lib-tabs
+          [tabs]="typeTabs"
+          [activeId]="timelineType()"
+          ariaLabel="Tipus d'event de la cronologia"
+          (activeIdChange)="setTimelineType($event)"
+        />
+      </div>
+      <p class="mb-2 text-xs text-base-content/60">
+        Assistents de cada event (barres) i mitjana dels 5 anteriors del mateix
+        tipus (línia). Passeu el punter per veure la data, les figures i la
+        mitjana.
+      </p>
+      @if (timeline.error()) {
+        <lib-alert variant="error"
+          >No s'ha pogut carregar la cronologia.</lib-alert
+        >
+      } @else if (points().length > 0) {
+        <div [class.opacity-60]="timeline.isLoading()">
+          <app-event-timeline-chart
+            [points]="points()"
+            averageLabel="Mitjana dels 5 anteriors del mateix tipus"
+          />
+        </div>
+      } @else if (timeline.isLoading()) {
+        <div
+          class="flex justify-center py-8"
+          role="status"
+          aria-label="S'està carregant la cronologia"
+        >
+          <span class="loading loading-spinner loading-md"></span>
+        </div>
+      } @else {
+        <lib-empty-state message="No hi ha cap event en este període." />
+      }
+    </lib-card>
+  </div>
+
+  <div data-testid="events-list">
+    <lib-card title="Events del període">
+      <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <app-scope-pager
+          [seasons]="seasons()"
+          [value]="listPagerValue()"
+          (valueChange)="setListScope($event)"
+        />
+        <lib-tabs
+          [tabs]="typeTabs"
+          [activeId]="listType()"
+          ariaLabel="Tipus d'event de la llista"
+          (activeIdChange)="setListType($event)"
+        />
+      </div>
+      <p class="mb-2 text-xs text-base-content/60">
+        Un event per fila, el més recent primer. Un clic obri les estadístiques
+        de l'event.
+      </p>
+      @if (list.error()) {
+        <lib-alert variant="error"
+          >No s'han pogut carregar els events.</lib-alert
+        >
+      } @else if (rows().length > 0) {
+        <div [class.opacity-60]="list.isLoading()">
+          <div class="overflow-x-auto">
+            <table class="table table-sm w-full min-w-max">
+              <thead>
+                <tr class="text-xs text-base-content/60">
+                  <th scope="col">Data</th>
+                  <th scope="col">Tipus</th>
+                  <th scope="col">Event</th>
+                  <th scope="col" class="text-right">Assistents</th>
+                  <th scope="col" class="text-right">Mitjana</th>
+                  <th scope="col" class="text-right">Figures</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of rows(); track row.eventId) {
+                  <tr
+                    class="hover cursor-pointer"
+                    data-testid="statistics-event"
+                    tabindex="0"
+                    (click)="open(row.eventId)"
+                    (keydown.enter)="open(row.eventId)"
+                  >
+                    <td class="whitespace-nowrap tabular-nums">
+                      <a
+                        class="link link-hover"
+                        [routerLink]="['/statistics/events', row.eventId]"
+                        (click)="$event.stopPropagation()"
+                        >{{ row.date }}</a
+                      >
+                    </td>
+                    <td>
+                      <lib-badge size="sm" [variant]="row.type.variant">{{
+                        row.type.label
+                      }}</lib-badge>
+                    </td>
+                    <td class="max-w-56 truncate font-bold" [title]="row.title">
+                      {{ row.title }}
+                    </td>
+                    <td class="text-right font-bold tabular-nums">
+                      {{ row.attended }}
+                    </td>
+                    <td class="text-right tabular-nums text-base-content/70">
+                      {{ row.average }}
+                    </td>
+                    <td class="text-right tabular-nums">{{ row.figures }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      } @else if (list.isLoading()) {
+        <div
+          class="flex justify-center py-8"
+          role="status"
+          aria-label="S'estan carregant els events"
+        >
+          <span class="loading loading-spinner loading-md"></span>
+        </div>
+      } @else {
+        <lib-empty-state message="No hi ha cap event en este període." />
+      }
+    </lib-card>
+  </div>
+</div>

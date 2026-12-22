@@ -1,0 +1,267 @@
+<div class="flex flex-col gap-4">
+  <lib-card>
+    <div data-testid="event-stats-header">
+      <a
+        class="link link-hover text-xs text-base-content/60"
+        routerLink="/statistics"
+        [queryParams]="{ tab: 'events' }"
+        data-testid="event-stats-back"
+        >← Estadístiques · Events</a
+      >
+      <div class="flex flex-wrap items-center gap-x-8 gap-y-3">
+        <div class="min-w-0">
+          @if (data(); as stats) {
+            <div class="flex flex-wrap items-baseline gap-x-3">
+              <span
+                class="font-serif text-3xl font-bold tabular-nums leading-tight text-base-content"
+                >{{ dateLabel() }}</span
+              >
+              <lib-badge [variant]="typeVariant()">{{ typeLabel() }}</lib-badge>
+            </div>
+            <h1 class="truncate text-sm font-bold text-base-content/80">
+              {{ stats.event.title }}
+            </h1>
+          } @else {
+            <h1 class="font-serif text-xl font-bold text-base-content">
+              Estadístiques de l'event
+            </h1>
+          }
+        </div>
+
+        @if (data(); as stats) {
+          @if (stats.upcoming; as upcoming) {
+            <div
+              class="flex flex-wrap gap-x-6 gap-y-2"
+              data-testid="event-stats-upcoming"
+            >
+              <div>
+                <div
+                  class="text-2xl font-bold tabular-nums leading-none text-success"
+                >
+                  {{ upcoming.coming }}
+                </div>
+                <div class="text-xs text-base-content/60">Vindran</div>
+              </div>
+              <div>
+                <div
+                  class="text-2xl font-bold tabular-nums leading-none text-error"
+                >
+                  {{ upcoming.notComing }}
+                </div>
+                <div class="text-xs text-base-content/60">No vindran</div>
+              </div>
+              <div>
+                <div class="text-2xl font-bold tabular-nums leading-none">
+                  {{ upcoming.noResponse }}
+                </div>
+                <div class="text-xs text-base-content/60">Sense resposta</div>
+              </div>
+            </div>
+          } @else {
+            <div
+              class="flex flex-wrap items-center gap-x-6 gap-y-2"
+              data-testid="event-stats-attendance"
+            >
+              <div>
+                <div class="text-2xl font-bold tabular-nums leading-none">
+                  {{ stats.attended }}
+                </div>
+                <div class="text-xs text-base-content/60">han vingut</div>
+              </div>
+              <div>
+                <div class="text-2xl font-bold tabular-nums leading-none">
+                  {{ figuresText() }}
+                </div>
+                <div class="text-xs text-base-content/60">treballades</div>
+              </div>
+              <p class="text-xs text-base-content/60">
+                @if (baseline(); as base) {
+                  {{ base.text }} ·
+                  <b [class]="base.diffClass">{{ base.diff }}</b>
+                } @else {
+                  Cap event anterior del mateix tipus per a comparar
+                }
+                @if (declinedText(); as declined) {
+                  · {{ declined }}
+                }
+              </p>
+            </div>
+          }
+        }
+
+        @if (eventId()) {
+          <span class="ml-auto" data-testid="event-stats-detail">
+            <lib-button
+              size="sm"
+              variant="primary"
+              outline
+              [routerLink]="['/events', eventId()]"
+              >Detall de l'event</lib-button
+            >
+          </span>
+        }
+      </div>
+      @if (data()?.upcoming) {
+        <p class="mt-2 text-xs text-base-content/60">
+          @if (baseline(); as base) {
+            {{ base.text }} assistents.
+          }
+          Les figures treballades apareixen quan ha passat l'event.
+        </p>
+      }
+    </div>
+  </lib-card>
+
+  @if (statsResource.error()) {
+    <lib-alert variant="error">{{
+      notFound()
+        ? "No s'ha trobat l'event."
+        : "No s'han pogut carregar les estadístiques de l'event."
+    }}</lib-alert>
+  } @else if (data(); as stats) {
+    @if (!stats.upcoming) {
+      <div
+        class="flex flex-col gap-4"
+        [class.opacity-60]="statsResource.isLoading()"
+      >
+        <lib-card>
+          <div data-testid="event-stats-rounds">
+            <h3 class="text-sm font-bold">Rondes</h3>
+            @if (rounds().length > 0) {
+              <ul class="mt-2 flex flex-col divide-y divide-base-200">
+                @for (round of rounds(); track round.segmentId) {
+                  <li
+                    class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
+                    data-testid="event-stats-round"
+                  >
+                    <b class="w-full text-sm sm:w-44 sm:shrink-0">{{ round.name }}</b>
+                    <span class="flex min-w-0 flex-1 flex-wrap gap-1">
+                      @for (figure of round.figures; track figure.instanceId) {
+                        <lib-button
+                          size="xs"
+                          variant="neutral"
+                          outline
+                          [ariaLabel]="round.name + ' · ' + figure.label"
+                          (clicked)="
+                            previewFigure.set({
+                              id: figure.templateId,
+                              name: figure.templateName,
+                              segmentId: round.segmentId,
+                              instanceId: figure.instanceId,
+                            })
+                          "
+                          >{{ figure.label }}</lib-button
+                        >
+                      }
+                    </span>
+                  </li>
+                }
+              </ul>
+              <p class="mt-2 text-xs text-base-content/60">
+                Un clic en la figura l'obri amb tronc i pinya tal com es va fer.
+              </p>
+            } @else {
+              <p class="mt-2 text-sm text-base-content/60">
+                No s'ha treballat cap figura amb gent que haja vingut.
+              </p>
+            }
+          </div>
+        </lib-card>
+
+        @if (isPerformance()) {
+          <lib-card>
+            <div data-testid="event-stats-first-times">
+              <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <h3 class="flex items-center gap-2 text-sm font-bold">
+                  Primeres vegades
+                  <lib-badge size="sm" variant="neutral">{{
+                    personCount()
+                  }}</lib-badge>
+                </h3>
+                <lib-tabs
+                  [tabs]="areaTabs"
+                  [activeId]="area()"
+                  ariaLabel="Posicions de les primeres vegades"
+                  (activeIdChange)="setArea($event)"
+                />
+              </div>
+              <ul class="flex flex-col divide-y divide-base-200 text-sm">
+                @for (person of firstTimes(); track person.personId) {
+                  <li
+                    class="flex items-baseline gap-x-3 py-1.5"
+                    data-testid="event-stats-first-time"
+                  >
+                    <b class="w-28 shrink-0 truncate" [title]="person.alias"
+                      >★ {{ person.alias }}</b
+                    >
+                    <span class="flex min-w-0 flex-wrap gap-x-6 gap-y-1">
+                      @for (
+                        first of person.firsts;
+                        track first.templateName + first.positionType
+                      ) {
+                        <span
+                          class="inline-flex flex-wrap items-center gap-1.5"
+                        >
+                          {{ first.positionType }} ({{ first.templateName }})
+                          @if (first.alreadyDoneInRehearsal) {
+                            <lib-badge size="sm" variant="success" outline
+                              >ja ho havia fet en assaig</lib-badge
+                            >
+                          } @else {
+                            <lib-badge size="sm" variant="warning" outline
+                              >sense assaig previ</lib-badge
+                            >
+                          }
+                        </span>
+                      }
+                    </span>
+                  </li>
+                } @empty {
+                  <li class="text-base-content/60">
+                    Ningú no ha fet {{ noFirstTimes() }} per primera vegada en
+                    esta actuació.
+                  </li>
+                }
+              </ul>
+              @if (hiddenFirstTimes() > 0) {
+                <div class="mt-2" data-testid="event-stats-first-more">
+                  <lib-button
+                    size="xs"
+                    variant="neutral"
+                    ghost
+                    (clicked)="showAllFirstTimes.set(true)"
+                    >{{
+                      hiddenFirstTimes() === 1
+                        ? 'Mostra la restant'
+                        : 'Mostra les ' + hiddenFirstTimes() + ' restants'
+                    }}</lib-button
+                  >
+                </div>
+              }
+            </div>
+          </lib-card>
+        }
+      </div>
+    }
+  } @else {
+    <div
+      class="flex justify-center py-8"
+      role="status"
+      aria-label="S'estan carregant les estadístiques de l'event"
+    >
+      <span class="loading loading-spinner loading-md"></span>
+    </div>
+  }
+</div>
+
+@if (previewFigure(); as figure) {
+  <app-figure-preview-modal
+    [open]="true"
+    [eventId]="eventId()"
+    [templateId]="figure.id"
+    [templateName]="figure.name"
+    [segmentId]="figure.segmentId"
+    [instanceId]="figure.instanceId"
+    (closed)="previewFigure.set(null)"
+  />
+}

@@ -1,4 +1,4 @@
-
+import { NotFoundException } from '@nestjs/common';
 import {
   Gender,
   AttendanceStatus,
@@ -482,6 +482,218 @@ describe('StatisticsService', () => {
           ALL: emptyGroup,
         },
       });
+    });
+  });
+
+  describe('getEvents (Events tab)', () => {
+    it('lists the events of the resolved range', async () => {
+      const row = {
+        eventId: 'e1',
+        eventDate: '2026-10-01',
+        eventType: EventType.ASSAIG,
+        title: 'Assaig',
+        attended: 30,
+        typeAverage: 28.5,
+        figures: 4,
+      };
+      repo.findEventsInRange.mockResolvedValue([row]);
+      expect(await service.getEvents({ eventType: EventType.ASSAIG })).toEqual({
+        data: [row],
+        meta: { total: 1, page: 1, limit: 1 },
+        summary: {
+          events: 1,
+          avgAttended: 30,
+          avgLast5Rehearsals: 30,
+          avgFigures: 4,
+        },
+      });
+      expect(repo.resolveRange).toHaveBeenCalledWith({
+        eventType: EventType.ASSAIG,
+      });
+    });
+
+    it('an empty range gives an empty list', async () => {
+      repo.resolveRange.mockResolvedValue({
+        ...range,
+        from: '2026-12-14',
+        to: '2026-12-13',
+      });
+      const result = await service.getEvents({});
+      expect(result.data).toEqual([]);
+      expect(result.summary).toEqual({
+        events: 0,
+        avgAttended: null,
+        avgLast5Rehearsals: null,
+        avgFigures: null,
+      });
+    });
+
+    it('the summary follows the filtered list: the last 5 rehearsals ignore performances', async () => {
+      const event = (n: number, eventType: EventType, attended: number) => ({
+        eventId: `e${n}`,
+        eventDate: `2026-10-0${n}`,
+        eventType,
+        title: 'x',
+        attended,
+        typeAverage: null,
+        figures: n,
+      });
+      repo.findEventsInRange.mockResolvedValue([
+        event(3, EventType.ACTUACIO, 90),
+        event(2, EventType.ASSAIG, 10),
+        event(1, EventType.ASSAIG, 20),
+      ]);
+      expect((await service.getEvents({})).summary).toEqual({
+        events: 3,
+        avgAttended: 40,
+        avgLast5Rehearsals: 15,
+        avgFigures: 2,
+      });
+    });
+  });
+
+  describe('getEventStatistics (event view)', () => {
+    const past = {
+      id: 'ev',
+      date: '2026-12-01',
+      type: EventType.ASSAIG,
+      title: 'Assaig',
+    };
+    const status = (personId: string, s: AttendanceStatus) => ({
+      personId,
+      alias: personId.toUpperCase(),
+      isActive: true,
+      isProvisional: false,
+      status: s,
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date('2026-12-14T10:00:00Z') });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('404 when the event does not exist', async () => {
+      await expect(service.getEventStatistics('nope')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('a past event reads its facts, nodes, segments and the places of those who came', async () => {
+      repo.findEvent.mockResolvedValue(past);
+      repo.findEventStatuses.mockResolvedValue([
+        status('silent', AttendanceStatus.PENDENT),
+        status('novaig', AttendanceStatus.NO_VAIG),
+        status('came', AttendanceStatus.ASSISTIT),
+      ]);
+      repo.findEventFacts.mockResolvedValue([
+        fact({ personId: 'came', eventId: 'ev' }),
+      ]);
+
+      const stats = await service.getEventStatistics('ev');
+
+      // First times are a performance thing: a rehearsal reads no history.
+      expect(repo.findHistoryFacts).not.toHaveBeenCalled();
+      expect(repo.findPreviousEventCounts).toHaveBeenCalledWith(past, 5);
+      expect(repo.findEventSegments).toHaveBeenCalledWith('ev');
+      expect(repo.findStreakAttendances).not.toHaveBeenCalled();
+      expect(stats.event).toEqual({ ...past, isPast: true });
+      expect(stats.attended).toBe(1);
+      expect(stats.declined).toBe(1);
+      expect(stats).not.toHaveProperty('silentAbsences');
+      expect(stats).not.toHaveProperty('withoutPlace');
+      expect(stats).not.toHaveProperty('isLatestOfType');
+    });
+
+    it('a performance reads the history of the persons who came, for the first times', async () => {
+      repo.findEvent.mockResolvedValue({ ...past, type: EventType.ACTUACIO });
+      repo.findEventStatuses.mockResolvedValue([
+        status('came', AttendanceStatus.ASSISTIT),
+      ]);
+      repo.findEventFacts.mockResolvedValue([
+        fact({ personId: 'came', eventId: 'ev' }),
+      ]);
+      await service.getEventStatistics('ev');
+      expect(repo.findHistoryFacts).toHaveBeenCalledWith(['came']);
+    });
+
+    it('groups the figures of the event by segment', async () => {
+      repo.findEvent.mockResolvedValue(past);
+      repo.findEventStatuses.mockResolvedValue([
+        status('came', AttendanceStatus.ASSISTIT),
+      ]);
+      repo.findEventFacts.mockResolvedValue([
+        fact({
+          personId: 'came',
+          eventId: 'ev',
+          instanceId: 'i1',
+          segmentId: 's1',
+          templateId: 't1',
+        }),
+      ]);
+      repo.findEventNodes.mockResolvedValue([
+        {
+          instanceId: 'i1',
+          templateId: 't1',
+          templateName: 'Pilar',
+          zone: FigureZone.PINYA,
+          positionType: null,
+          renglaPosition: null,
+          figureMode: FigureMode.COMPLETA,
+          numberOfCordons: null,
+          cordonsObertsEnabled: true,
+        },
+      ]);
+      repo.findEventSegments.mockResolvedValue([
+        {
+          segmentId: 's1',
+          name: null,
+          instances: [
+            {
+              instanceId: 'i1',
+              label: null,
+              figureMode: FigureMode.COMPLETA,
+              templateName: 'Pilar',
+            },
+          ],
+        },
+      ]);
+      const stats = await service.getEventStatistics('ev');
+      expect(stats.rounds).toEqual([
+        {
+          segmentId: 's1',
+          name: null,
+          figures: [
+            {
+              instanceId: 'i1',
+              templateId: 't1',
+              templateName: 'Pilar',
+              label: 'Pilar',
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('an event dated today is not past: upcoming only, no history read', async () => {
+      repo.findEvent.mockResolvedValue({ ...past, date: '2026-12-14' });
+      repo.findEventStatuses.mockResolvedValue([
+        status('a', AttendanceStatus.ANIRE),
+        status('b', AttendanceStatus.NO_VAIG),
+        status('c', AttendanceStatus.PENDENT),
+      ]);
+      const stats = await service.getEventStatistics('ev');
+      expect(stats.event.isPast).toBe(false);
+      expect(stats.upcoming).toEqual({
+        coming: 1,
+        notComing: 1,
+        noResponse: 1,
+      });
+      expect(stats.attended).toBe(0);
+      expect(repo.findStreakAttendances).not.toHaveBeenCalled();
+      expect(repo.findEventFacts).not.toHaveBeenCalled();
     });
   });
 });

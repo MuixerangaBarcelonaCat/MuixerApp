@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -45,5 +45,33 @@ export class StatisticsController {
   })
   getRankings(@Query() filter: StatisticsFilterDto) {
     return this.statisticsService.getRankings(filter);
+  }
+
+  @Get('events')
+  @ApiOperation({
+    summary:
+      'Events del període: assistents, mitjana del tipus i figures fetes',
+    description:
+      "Només events que compten per a estadístiques i anteriors a hui, el més recent primer. La mitjana és la dels 5 events anteriors del mateix tipus (tot l'historial); les figures són les figures diferents (una vegada encara que es facen més vegades) amb algun lloc de tronc o pinya ocupat per algú que va vindre. «summary»: nombre d'events, mitjana d'assistents, mitjana dels 5 últims assajos (les actuacions no hi compten) i mitjana de figures, tot sobre la llista filtrada (null si no n'hi ha).",
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Llista sencera (una sola pàgina) més el resum: una fila per event, buida si el període no en té',
+  })
+  getEvents(@Query() filter: StatisticsFilterDto) {
+    return this.statisticsService.getEvents(filter);
+  }
+
+  @Get('events/:eventId')
+  @ApiOperation({
+    summary: "Estadístiques d'un event",
+    description:
+      'Passat: assistents i mitjana dels 5 anteriors del mateix tipus, figures treballades (cada una amb els segments on es fa, per obrir-la) i, només en una actuació, primeres vegades. Hui o futur: només Vindran / No vindran / Sense resposta.',
+  })
+  @ApiResponse({ status: 200, description: "Estadístiques de l'event" })
+  @ApiResponse({ status: 404, description: 'Event no trobat' })
+  getEventStatistics(@Param('eventId', ParseUUIDPipe) eventId: string) {
+    return this.statisticsService.getEventStatistics(eventId);
   }
 }

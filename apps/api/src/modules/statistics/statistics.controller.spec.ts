@@ -31,9 +31,19 @@ describe('StatisticsController', () => {
     expect(service.getOverview).toHaveBeenCalledWith({ seasonId: 's1' });
   });
 
+  it('passes the events filter through to the service', async () => {
+    await controller.getEvents({ seasonId: 's1' });
+    expect(service.getEvents).toHaveBeenCalledWith({ seasonId: 's1' });
+  });
+
   it('passes the rankings filter through to the service', async () => {
     await controller.getRankings({ seasonId: 's1' });
     expect(service.getRankings).toHaveBeenCalledWith({ seasonId: 's1' });
+  });
+
+  it('passes the event id through for the event view', async () => {
+    await controller.getEventStatistics('e1');
+    expect(service.getEventStatistics).toHaveBeenCalledWith('e1');
   });
 
   it('no longer exposes the data-quality endpoint', () => {

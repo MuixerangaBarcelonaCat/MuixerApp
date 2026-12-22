@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { GeneralStatistics, RankingsResponse } from '@muixer/shared';
+import { EventsResponse, EventStatistics, GeneralStatistics, RankingsResponse } from '@muixer/shared';
 import { ApiService } from '../../../core/services/api.service';
 import {
   StatisticsFilters,
@@ -26,6 +26,18 @@ export class StatisticsApiService extends ApiService {
     return this.get<RankingsResponse>('/statistics/rankings', {
       params: filterParams(filters),
     });
+  }
+
+  /** «Events»: computable events of the period, newest first, with the summary of that list. */
+  events(filters: StatisticsFilters): Observable<EventsResponse> {
+    return this.get<EventsResponse>('/statistics/events', {
+      params: filterParams(filters),
+    });
+  }
+
+  /** One event (404 when it does not exist). */
+  eventStatistics(eventId: string): Observable<EventStatistics> {
+    return this.get<EventStatistics>(`/statistics/events/${eventId}`);
   }
 }
 

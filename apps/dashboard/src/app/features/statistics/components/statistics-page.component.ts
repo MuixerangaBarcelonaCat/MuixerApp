@@ -18,9 +18,11 @@ import {
   tabFromQueryParams,
 } from './statistics-filters.util';
 import { GeneralTabComponent } from './general-tab/general-tab.component';
+import { EventsTabComponent } from './events-tab/events-tab.component';
 
 const TABS: Record<StatisticsTabId, string> = {
   general: 'General',
+  events: 'Events',
 };
 
 /** Technician-only statistics page: only the tab (and the open figure) live in the URL. */
@@ -32,6 +34,7 @@ const TABS: Record<StatisticsTabId, string> = {
     TabsComponent,
     PageHeaderComponent,
     GeneralTabComponent,
+    EventsTabComponent,
   ],
   templateUrl: './statistics-page.component.html',
 })

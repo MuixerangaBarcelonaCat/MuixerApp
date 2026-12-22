@@ -48,6 +48,11 @@
             <lucide-icon name="ClipboardCheck" [size]="14" /> Confirmació
           </lib-button>
         }
+        <span class="contents" data-testid="event-statistics">
+          <lib-button variant="primary" outline size="sm" [routerLink]="['/statistics/events', ev.id]">
+            <lucide-icon [name]="ICON_ESTADISTIQUES" [size]="14" /> Estadístiques
+          </lib-button>
+        </span>
         <lib-button
           data-testid="event-print"
           variant="primary"

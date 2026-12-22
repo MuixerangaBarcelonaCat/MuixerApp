@@ -3,7 +3,7 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { LucideAngularModule, Info, UserCheck, Grid3X3 } from 'lucide-angular';
 import { EventService } from '../../services/event.service';
 import { AuthService } from '../../../../core/auth/services/auth.service';
-import { AlertComponent, ToastService, TabsComponent, TabDef, ButtonComponent, BadgeComponent, CardComponent, ICON_XICALLA, ICON_PERSONA, DOMAIN_ICONS } from '@muixer/ui';
+import { AlertComponent, ToastService, TabsComponent, TabDef, ButtonComponent, BadgeComponent, CardComponent, ICON_XICALLA, ICON_PERSONA, ICON_ESTADISTIQUES, DOMAIN_ICONS } from '@muixer/ui';
 import { EventFormModalComponent } from '../event-form-modal/event-form-modal.component';
 import { EventNotesPanelComponent } from '../event-notes-panel/event-notes-panel.component';
 import { AttendanceListComponent } from '../attendance-list/attendance-list.component';
@@ -53,6 +53,7 @@ export const EVENT_DETAIL_TABS: readonly EventDetailTab[] = [
 export class EventDetailComponent implements OnInit, OnDestroy {
   readonly ICON_XICALLA = ICON_XICALLA;
   readonly ICON_PERSONA = ICON_PERSONA;
+  readonly ICON_ESTADISTIQUES = ICON_ESTADISTIQUES;
   readonly UserCheck = UserCheck;
   readonly DOMAIN_ICONS = DOMAIN_ICONS;
   private readonly route = inject(ActivatedRoute);

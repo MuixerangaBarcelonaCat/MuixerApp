@@ -61,4 +61,22 @@ describe('StatisticsApiService', () => {
     expect(req.request.params.getAll('tagIds')).toEqual([TAG_A, TAG_B]);
     req.flush({});
   });
+
+  it('lists the events of the period with the page filters and the summary', () => {
+    let rows: unknown;
+    service.events(FULL).subscribe((r) => (rows = r));
+    const req = httpMock.expectOne((r) => r.url === `${api}/statistics/events`);
+    expect(req.request.params.get('eventType')).toBe('ASSAIG');
+    expect(req.request.params.get('allHistory')).toBe('true');
+    const summary = { events: 1, avgAttended: 10, avgLast5Rehearsals: 10, avgFigures: 2 };
+    req.flush({ data: [{ eventId: 'e1' }], meta: { total: 1, page: 1, limit: 1 }, summary });
+    expect(rows).toEqual({ data: [{ eventId: 'e1' }], meta: { total: 1, page: 1, limit: 1 }, summary });
+  });
+
+  it('reads one event with no query params', () => {
+    service.eventStatistics('e1').subscribe();
+    const req = httpMock.expectOne((r) => r.url === `${api}/statistics/events/e1`);
+    expect(req.request.params.keys()).toEqual([]);
+    req.flush({});
+  });
 });

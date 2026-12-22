@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import { AttendanceStatus, StatisticsFact, GeneralBucket, GeneralStatistics, FigureRankingGroup, RankingsResponse, buildFigureRankings, buildPersonRanking, buildGeneralStatistics, monthBuckets } from '@muixer/shared';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { AttendanceStatus, EventType, PaginatedResponse, StatisticsFact, GeneralBucket, GeneralStatistics, EventsResponse, EventStatistics, buildEventStatistics, buildEventsSummary, EVENT_BASELINE_EVENTS, FigureRankingGroup, RankingsResponse, buildFigureRankings, buildPersonRanking, buildGeneralStatistics, monthBuckets } from '@muixer/shared';
 import { CollaSettingsService } from '../colla-settings/colla-settings.service';
-import { addDaysToDateOnly } from '../../common/utils/date.util';
+import { addDaysToDateOnly, getLocalToday } from '../../common/utils/date.util';
 import { StatisticsFilterDto } from './dto/statistics-filter.dto';
 import {
   StatisticsFactsRepository,
@@ -152,4 +152,73 @@ export class StatisticsService {
       ...buildFigureRankings(figureFacts, heights),
     };
   }
+
+  /** «Events»: computable events of the period (type filter applied), newest first (one page, unpaginated), with the summary of that same list. */
+  async getEvents(filter: StatisticsFilterDto): Promise<EventsResponse> {
+    const rows = await this.repository.findEventsInRange(
+      await this.repository.resolveRange(filter),
+    );
+    return { ...wholeList(rows), summary: buildEventsSummary(rows) };
+  }
+
+  /**
+   * One event. Past: attended against the baseline, figures (each with its segments) and, for a
+   * performance, first times. Today or later: the stored answers only. 404 when it does not exist.
+   */
+  async getEventStatistics(eventId: string): Promise<EventStatistics> {
+    const found = await this.repository.findEvent(eventId);
+    if (!found) throw new NotFoundException('Event no trobat');
+    const event = { ...found, isPast: found.date < getLocalToday() };
+    const [statuses, previousEvents] = await Promise.all([
+      this.repository.findEventStatuses(eventId),
+      this.repository.findPreviousEventCounts(found, EVENT_BASELINE_EVENTS),
+    ]);
+    const empty = { facts: [], nodes: [], segments: [], historyFacts: [] };
+    if (!event.isPast)
+      return buildEventStatistics({
+        event,
+        statuses,
+        previousEvents,
+        ...empty,
+      });
+
+    const facts = await this.repository.findEventFacts(eventId);
+    const placedIds = [
+      ...new Set(
+        facts
+          .filter((f) => f.attendanceStatus === AttendanceStatus.ASSISTIT)
+          .map((f) => f.personId),
+      ),
+    ];
+    const [nodes, segments, history] = await Promise.all([
+      this.repository.findEventNodes(eventId),
+      this.repository.findEventSegments(eventId),
+      // First times are for performances only: a rehearsal needs no history.
+      event.type === EventType.ACTUACIO
+        ? this.repository.findHistoryFacts(placedIds)
+        : Promise.resolve([]),
+    ]);
+    // An event that does not count for statistics is not in the history: add its own facts.
+    const historyFacts = [
+      ...history.filter((f) => f.eventId !== eventId),
+      ...facts,
+    ];
+    return buildEventStatistics({
+      event,
+      statuses,
+      previousEvents,
+      facts,
+      nodes,
+      segments,
+      historyFacts,
+    });
+  }
+}
+
+/** A list served whole, in the usual list envelope: one page holding every row. */
+function wholeList<T>(rows: T[]): PaginatedResponse<T> {
+  return {
+    data: rows,
+    meta: { total: rows.length, page: 1, limit: rows.length },
+  };
 }

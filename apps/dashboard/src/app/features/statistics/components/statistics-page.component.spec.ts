@@ -140,6 +140,12 @@ describe('StatisticsPageComponent', () => {
     expect(el.querySelector('app-filter-bar')).toBeNull();
   });
 
+  it('has no filter bar in «Events»: every chart carries its own selectors', async () => {
+    const el = await open('/statistics?tab=events');
+    expect(el.querySelector('app-statistics-events-tab')).not.toBeNull();
+    expect(el.querySelector('app-filter-bar')).toBeNull();
+  });
+
   it('ignores an unknown tab id', async () => {
     await open('/statistics?tab=directions');
     const page = harness.routeDebugElement
