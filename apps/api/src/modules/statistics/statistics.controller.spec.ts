@@ -53,6 +53,11 @@ describe('StatisticsController', () => {
     expect(service.getFigureDetail).toHaveBeenCalledWith('t1', { seasonId: 's1' });
   });
 
+  it('passes the directions filter through to the service', async () => {
+    await controller.getDirections({ seasonId: 's1' });
+    expect(service.getDirections).toHaveBeenCalledWith({ seasonId: 's1' });
+  });
+
   it('passes the events filter through to the service', async () => {
     await controller.getEvents({ seasonId: 's1' });
     expect(service.getEvents).toHaveBeenCalledWith({ seasonId: 's1' });

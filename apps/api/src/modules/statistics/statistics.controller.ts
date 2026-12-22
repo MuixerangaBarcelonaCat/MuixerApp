@@ -117,6 +117,20 @@ export class StatisticsController {
     return this.statisticsService.getFigureDetail(templateId, filter);
   }
 
+  @Get('directions')
+  @ApiOperation({
+    summary: 'Direccions: qui ha dirigit cada figura i, en xicalla, quins infants',
+    description:
+      "Només direccions de xicalla, figura i pinya de persones que van assistir. Una entrada per figura dirigida i tipus de direcció (les més antigues primer), amb els directors i, en xicalla, qui ocupava el pis més alt del tronc; «persons» llista totes les persones citades, les inactives també. Només compta el període (seasonId o allHistory): el tipus d'event i les etiquetes s'ignoren.",
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Entrades i persones (llistes buides si no hi ha direccions)',
+  })
+  getDirections(@Query() filter: StatisticsFilterDto) {
+    return this.statisticsService.getDirections(filter);
+  }
+
   @Get('events')
   @ApiOperation({
     summary:

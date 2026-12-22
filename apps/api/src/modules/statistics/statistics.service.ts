@@ -1,5 +1,43 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { AttendanceStatus, EventType, PaginatedResponse, PersonListRow, PersonsResponse, PersonStatisticsDetail, StatisticsFact, GeneralBucket, GeneralStatistics, StreakThresholds, EventsResponse, EventStatistics, buildEventStatistics, buildEventsSummary, EVENT_BASELINE_EVENTS, FigureDetail, FiguresResponse, FigureRankingGroup, RankingsResponse, buildFigureRankings, buildPersonRanking, buildPersonHistory, buildPersonList, buildAbsenceStreak, exceedsStreakThreshold, buildPersonsSummary, PERSON_RECENT_EVENTS, buildGeneralStatistics, buildFigureDetail, buildFigureList, buildFiguresSummary, monthBuckets, streakSeverity } from '@muixer/shared';
+import {
+  AttendanceStatus,
+  EventType,
+  PaginatedResponse,
+  PersonListRow,
+  PersonsResponse,
+  PersonStatisticsDetail,
+  DirectionStatistics,
+  FigureZone,
+  StatisticsFact,
+  GeneralBucket,
+  GeneralStatistics,
+  StreakThresholds,
+  EventsResponse,
+  EventStatistics,
+  buildEventStatistics,
+  buildEventsSummary,
+  EVENT_BASELINE_EVENTS,
+  FigureDetail,
+  FiguresResponse,
+  FigureRankingGroup,
+  RankingsResponse,
+  buildFigureRankings,
+  buildPersonRanking,
+  buildPersonHistory,
+  buildPersonList,
+  buildAbsenceStreak,
+  exceedsStreakThreshold,
+  buildPersonsSummary,
+  PERSON_RECENT_EVENTS,
+  buildDirectionStatistics,
+  directionKindOf,
+  buildGeneralStatistics,
+  buildFigureDetail,
+  buildFigureList,
+  buildFiguresSummary,
+  monthBuckets,
+  streakSeverity,
+} from '@muixer/shared';
 import { CollaSettingsService } from '../colla-settings/colla-settings.service';
 import { addDaysToDateOnly, getLocalToday } from '../../common/utils/date.util';
 import { StatisticsFilterDto } from './dto/statistics-filter.dto';
@@ -371,6 +409,38 @@ export class StatisticsService {
       ? await this.repository.findPopulation(range)
       : null;
     return restrictToPopulation(facts, population);
+  }
+
+  /**
+   * «Direccions»: one entry per directed instance and kind, with the top-floor children of the
+   * xicalla ones. The period only: event type and tags are ignored.
+   */
+  async getDirections(
+    filter: StatisticsFilterDto,
+  ): Promise<DirectionStatistics> {
+    const facts = (
+      await this.figureFacts({
+        seasonId: filter.seasonId,
+        allHistory: filter.allHistory,
+      })
+    ).filter(
+      (f) =>
+        f.zone === FigureZone.DIRECTION &&
+        f.attendanceStatus === AttendanceStatus.ASSISTIT,
+    );
+    if (facts.length === 0) return { persons: [], entries: [] };
+
+    const children = await this.repository.findTopFloorChildren([
+      ...new Set(
+        facts
+          .filter((f) => directionKindOf(f.positionType) === 'XICALLA')
+          .map((f) => f.instanceId),
+      ),
+    ]);
+    const people = await this.repository.findPersonSummaries([
+      ...new Set([...facts, ...children].map((x) => x.personId)),
+    ]);
+    return buildDirectionStatistics(facts, children, people);
   }
 
   /** «Events»: computable events of the period (type filter applied), newest first (one page, unpaginated), with the summary of that same list. */

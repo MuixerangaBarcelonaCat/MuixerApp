@@ -97,6 +97,17 @@ describe('StatisticsApiService', () => {
     req.flush({ data: [], meta: { total: 0, page: 1, limit: 25 } });
   });
 
+  it('hits the detail, figures and directions endpoints', () => {
+    service.personDetail('p1').subscribe();
+    service.figures(DEFAULT_STATISTICS_FILTERS).subscribe();
+    service.figureDetail('t1', DEFAULT_STATISTICS_FILTERS).subscribe();
+    service.directions(DEFAULT_STATISTICS_FILTERS).subscribe();
+    for (const path of ['persons/p1', 'figures/t1', 'directions']) {
+      httpMock.expectOne(`${api}/statistics/${path}`).flush({});
+    }
+    httpMock.expectOne(`${api}/statistics/figures`).flush({ data: [], meta: { total: 0, page: 1, limit: 0 } });
+  });
+
   it('lists the events of the period with the page filters and the summary', () => {
     let rows: unknown;
     service.events(FULL).subscribe((r) => (rows = r));

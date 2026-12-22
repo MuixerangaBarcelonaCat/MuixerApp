@@ -1,7 +1,17 @@
 import { Injectable } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { EventsResponse, EventStatistics, FigureDetail, FiguresResponse, GeneralStatistics, PersonsResponse, PersonStatisticsDetail, RankingsResponse } from '@muixer/shared';
+import { Observable, map } from 'rxjs';
+import {
+  DirectionStatistics,
+  EventsResponse,
+  EventStatistics,
+  FigureDetail,
+  FiguresResponse,
+  GeneralStatistics,
+  PersonsResponse,
+  PersonStatisticsDetail,
+  RankingsResponse,
+} from '@muixer/shared';
 import { ApiService } from '../../../core/services/api.service';
 import { SortOrder } from '../../../shared/models/sort.model';
 import {
@@ -75,6 +85,13 @@ export class StatisticsApiService extends ApiService {
     filters: StatisticsFilters,
   ): Observable<FigureDetail> {
     return this.get<FigureDetail>(`/statistics/figures/${templateId}`, {
+      params: filterParams(filters),
+    });
+  }
+
+  /** «Direccions»: per event (most recent first), who directed what per column. */
+  directions(filters: StatisticsFilters): Observable<DirectionStatistics> {
+    return this.get<DirectionStatistics>('/statistics/directions', {
       params: filterParams(filters),
     });
   }

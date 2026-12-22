@@ -20,6 +20,7 @@ import {
 import { GeneralTabComponent } from './general-tab/general-tab.component';
 import { FiguresTabComponent } from './figures-tab/figures-tab.component';
 import { PersonsTabComponent } from './persons-tab/persons-tab.component';
+import { DirectionsTabComponent } from './directions-tab/directions-tab.component';
 import { EventsTabComponent } from './events-tab/events-tab.component';
 
 const TABS: Record<StatisticsTabId, string> = {
@@ -27,6 +28,7 @@ const TABS: Record<StatisticsTabId, string> = {
   figures: 'Figures',
   persons: 'Persones',
   events: 'Events',
+  directions: 'Direccions',
 };
 
 /** Technician-only statistics page: only the tab (and the open figure) live in the URL. */
@@ -40,6 +42,7 @@ const TABS: Record<StatisticsTabId, string> = {
     GeneralTabComponent,
     FiguresTabComponent,
     PersonsTabComponent,
+    DirectionsTabComponent,
     EventsTabComponent,
   ],
   templateUrl: './statistics-page.component.html',

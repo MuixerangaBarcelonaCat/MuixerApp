@@ -1,0 +1,162 @@
+<lib-card>
+  <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <app-scope-pager
+      [seasons]="seasons()"
+      [value]="pagerValue()"
+      (valueChange)="setScope($event)"
+    />
+    <lib-tabs
+      [tabs]="kindTabs"
+      [activeId]="kind()"
+      ariaLabel="Tipus de direcció"
+      (activeIdChange)="setKind($event)"
+    />
+    <lib-button-group>
+      @for (option of groupings(); track option.value) {
+        <lib-button
+          joinItem
+          outlineMode
+          variant="primary"
+          size="sm"
+          [active]="grouping() === option.value"
+          [ariaPressed]="grouping() === option.value"
+          (clicked)="setGrouping(option.value)"
+          >{{ option.label }}</lib-button
+        >
+      }
+    </lib-button-group>
+    <div class="flex w-full flex-wrap items-center gap-4 sm:ml-auto sm:w-auto">
+      @if (!isPerEvent()) {
+        <div class="w-full sm:w-56" data-testid="statistics-directions-search">
+          <lib-input
+            size="sm"
+            ariaLabel="Cerca"
+            placeholder="Cerca..."
+            [icon]="SearchIcon"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event ?? '')"
+          />
+        </div>
+      }
+      <lib-checkbox
+        [ngModel]="includeInactive()"
+        (ngModelChange)="includeInactive.set($event)"
+        >Mostra inactius</lib-checkbox
+      >
+    </div>
+  </div>
+
+  @if (directions.error()) {
+    <lib-alert variant="error"
+      >No s'han pogut carregar les direccions.</lib-alert
+    >
+  } @else if (!stats()) {
+    <div
+      class="flex justify-center py-8"
+      role="status"
+      aria-label="S'estan carregant les direccions"
+    >
+      <span class="loading loading-spinner loading-md"></span>
+    </div>
+  } @else if (columns().length === 0 && hasDirections()) {
+    <lib-empty-state
+      [icon]="emptyIcon"
+      message="Cap direcció visible en esta vista. Proveu «Mostra inactius» o «Per figura»."
+    />
+  } @else if (columns().length === 0) {
+    <lib-empty-state
+      [icon]="emptyIcon"
+      message="No hi ha direccions en este període."
+    />
+  } @else if (rows().length === 0) {
+    <lib-empty-state message="Cap resultat per a la cerca." />
+  } @else {
+    <div
+      class="relative overflow-x-auto"
+      [class.opacity-60]="directions.isLoading()"
+    >
+      <table class="text-sm" data-testid="direction-grid">
+        <thead>
+          <tr class="border-b border-base-content/20">
+            <th
+              scope="col"
+              class="sticky left-0 z-raised bg-base-100 pr-3 text-left font-medium text-base-content/60"
+            >
+              {{ rowHeader() }}
+            </th>
+            @for (column of columns(); track column.personId) {
+              <th
+                scope="col"
+                class="whitespace-nowrap px-2 py-1 text-center font-semibold"
+                data-testid="direction-column"
+              >
+                {{ column.alias }}
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.key) {
+            <tr class="border-b border-base-content/10">
+              <th
+                scope="row"
+                class="sticky left-0 z-raised whitespace-nowrap bg-base-100 py-1 pr-3 text-left font-medium"
+                data-testid="direction-row"
+              >
+                {{ row.label }}
+                @if (row.type) {
+                  <lib-badge
+                    class="ml-1"
+                    size="sm"
+                    [variant]="row.type.variant"
+                    >{{ row.type.label }}</lib-badge
+                  >
+                }
+              </th>
+              @for (cell of row.cells; track cell.personId) {
+                <td class="px-1 py-1 text-center">
+                  @if (cell.value; as value) {
+                    <button
+                      type="button"
+                      class="flex w-full min-w-24 flex-col items-center rounded-md px-2 py-1 hover:ring-1 hover:ring-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                      data-testid="direction-cell"
+                      [class]="value.class"
+                      [attr.aria-label]="value.name"
+                      (click)="value.select()"
+                    >
+                      <span class="font-semibold tabular-nums">{{
+                        value.count
+                      }}</span>
+                      @if (value.date) {
+                        <span class="text-xs tabular-nums">{{
+                          value.date
+                        }}</span>
+                      }
+                    </button>
+                  } @else {
+                    <span class="text-base-content/40" aria-hidden="true"
+                      >—</span
+                    ><span class="sr-only">Cap</span>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (!isPerEvent()) {
+      <p class="mt-2 text-xs text-base-content/60">
+        Com més intens és el color, més recent és l'última vegada.
+      </p>
+    }
+  }
+</lib-card>
+
+<app-direction-cell-modal
+  [open]="selected() !== null"
+  [title]="selected()?.title ?? ''"
+  [entries]="selected()?.cell?.entries ?? []"
+  [aliases]="aliases()"
+  (closed)="selected.set(null)"
+/>

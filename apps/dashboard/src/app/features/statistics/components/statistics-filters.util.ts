@@ -16,13 +16,15 @@ export type StatisticsTabId =
   | 'general'
   | 'figures'
   | 'persons'
-  | 'events';
+  | 'events'
+  | 'directions';
 
 export const STATISTICS_TAB_IDS: readonly StatisticsTabId[] = [
   'general',
   'figures',
   'persons',
   'events',
+  'directions',
 ];
 
 export const DEFAULT_STATISTICS_TAB: StatisticsTabId = 'general';

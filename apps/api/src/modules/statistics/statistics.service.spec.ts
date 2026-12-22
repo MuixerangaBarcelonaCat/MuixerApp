@@ -1201,6 +1201,56 @@ describe('StatisticsService', () => {
     });
   });
 
+  describe('getDirections', () => {
+    const direction = (over: Partial<StatisticsFact>) =>
+      fact({
+        zone: FigureZone.DIRECTION,
+        positionType: 'direccio-tronc',
+        ...over,
+      });
+
+    it('builds one entry per directed instance from attended direction facts', async () => {
+      repo.findFacts.mockResolvedValue([
+        direction({ personId: 'p1' }),
+        fact({ personId: 'p2' }),
+        direction({ personId: 'p3', attendanceStatus: AttendanceStatus.PENDENT }),
+      ]);
+      const stats = await service.getDirections({});
+      expect(repo.findFacts).toHaveBeenCalledWith(
+        expect.objectContaining({ includeInactive: true }),
+      );
+      expect(repo.findPersonSummaries).toHaveBeenCalledWith(['p1']);
+      expect(stats.entries).toEqual([
+        expect.objectContaining({ kind: 'TRONC', directorIds: ['p1'], childIds: [] }),
+      ]);
+    });
+
+    it('asks the children of the xicalla instances only and returns them on the entry', async () => {
+      repo.findFacts.mockResolvedValue([
+        direction({ personId: 'p1', positionType: 'direccio-xicalla', instanceId: 'i1' }),
+        direction({ personId: 'p1', instanceId: 'i2' }),
+      ]);
+      repo.findTopFloorChildren.mockResolvedValue([{ instanceId: 'i1', personId: 'k1' }]);
+      const stats = await service.getDirections({});
+      expect(repo.findTopFloorChildren).toHaveBeenCalledWith(['i1']);
+      expect(repo.findPersonSummaries).toHaveBeenCalledWith(['p1', 'k1']);
+      expect(stats.entries[0].childIds).toEqual(['k1']);
+    });
+
+    it('ignores the event type and the tags', async () => {
+      await service.getDirections({ seasonId: 's1', eventType: EventType.ASSAIG, tagIds: ['tag'] });
+      expect(repo.resolveRange).toHaveBeenCalledWith({ seasonId: 's1', allHistory: undefined });
+      expect(repo.findPopulation).not.toHaveBeenCalled();
+    });
+
+    it('an empty range gives the empty answer without looking anyone up', async () => {
+      repo.resolveRange.mockResolvedValue({ ...range, from: '2026-12-14', to: '2026-12-13' });
+      expect(await service.getDirections({})).toEqual({ persons: [], entries: [] });
+      expect(repo.findFacts).not.toHaveBeenCalled();
+      expect(repo.findPersonSummaries).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getEvents (Events tab)', () => {
     it('lists the events of the resolved range', async () => {
       const row = {

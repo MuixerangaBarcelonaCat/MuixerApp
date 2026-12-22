@@ -113,6 +113,18 @@ describe('StatisticsPageComponent', () => {
 
   const queryParams = () => router.parseUrl(router.url).queryParams;
 
+  it('shows the page title and the five tabs in order', async () => {
+    const el = await open();
+    expect(el.querySelector('h1')?.textContent).toContain('Estadístiques');
+    expect(tabLabels(el)).toEqual([
+      'General',
+      'Figures',
+      'Persones',
+      'Events',
+      'Direccions',
+    ]);
+  });
+
   it('opens the General tab by default', async () => {
     const el = await open();
     expect(activeTabLabel(el)).toBe('General');
@@ -146,6 +158,29 @@ describe('StatisticsPageComponent', () => {
     expect(el.querySelector('app-filter-bar')).toBeNull();
   });
 
+  it('has no filter bar in Figures (each chart carries its own) and drops the open figure on a tab switch', async () => {
+    const el = await open('/statistics?tab=figures&template=t1');
+    expect(el.querySelector('app-filter-bar')).toBeNull();
+
+    const page = harness.routeDebugElement
+      ?.componentInstance as StatisticsPageComponent;
+    page.selectTab('persons');
+    await settle();
+    expect(queryParams()).toEqual({ tab: 'persons' });
+  });
+
+  it('keeps only the tab in the URL', async () => {
+    const el = await open('/statistics?eventType=ASSAIG');
+    button(el, 'Direccions').click();
+    await settle();
+    expect(queryParams()).toEqual({ tab: 'directions' });
+    expect(activeTabLabel(el)).toBe('Direccions');
+
+    button(el, 'General').click();
+    await settle();
+    expect(queryParams()).toEqual({});
+  });
+
   it('has no filter bar on «Persones»', async () => {
     const el = await open('/statistics?tab=persons');
     expect(el.querySelector('app-statistics-persons-tab')).not.toBeNull();
@@ -157,6 +192,15 @@ describe('StatisticsPageComponent', () => {
     expect(persons).toHaveBeenLastCalledWith(
       { seasonId: null, allHistory: false, eventType: null, tagIds: [] },
       expect.objectContaining({ page: 1 }),
+    );
+  });
+
+  it('has no filter bar on «Direccions», which ignores the page filters', async () => {
+    const el = await open('/statistics?tab=directions&eventType=ACTUACIO');
+    expect(el.querySelector('app-statistics-directions-tab')).not.toBeNull();
+    expect(el.querySelector('app-filter-bar')).toBeNull();
+    expect(directions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ eventType: null, tagIds: [] }),
     );
   });
 
