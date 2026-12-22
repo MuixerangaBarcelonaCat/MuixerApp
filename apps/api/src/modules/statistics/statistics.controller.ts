@@ -37,7 +37,7 @@ export class StatisticsController {
     summary:
       'Rànquings de General: persones amb més assistències i figures més fetes',
     description:
-      "Persones: les 10 amb més assistències del període (respecta tots els filtres; les inactives hi són). Figures: totes les figures fetes en assaig, en actuació i entre tots dos tipus (ignora el filtre de tipus), i cada llista també tallada a 3, 4 i 5 pisos de tronc. Una vegada és una instància amb algun lloc de tronc o pinya ocupat per algú que va vindre. Amb un filtre d'etiquetes només compten els llocs de les persones amb l'etiqueta. Llistes completes, limitades per les figures de la colla i no pels anys.",
+      "Persones: totes les que han assistit en el període, per nombre d'assistències (respecta tots els filtres; les inactives hi són). Figures: totes les figures fetes en assaig, en actuació i entre tots dos tipus (ignora el filtre de tipus), i cada llista també tallada a 3, 4 i 5 pisos de tronc. Una vegada és una instància amb algun lloc de tronc o pinya ocupat per algú que va vindre. Amb un filtre d'etiquetes només compten els llocs de les persones amb l'etiqueta. Llistes completes, limitades per les figures de la colla i no pels anys.",
   })
   @ApiResponse({
     status: 200,
