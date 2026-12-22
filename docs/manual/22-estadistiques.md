@@ -35,9 +35,9 @@ Tot el que té a veure amb l'assistència, amb el total, els adults i la xicalla
 
   L'icona «i» de cada gràfic explica què mostra.
 
-- **Rànquings.** Dues targetes, cadascuna amb el seu selector «Total · ◀ temporada ▶» (comença per la temporada actual), un cercador i les 10 primeres files; «Veure'n més» n'afig 10 més. Cercar o canviar de pestanya o de temporada torna a començar la llista. Respecten el filtre d'etiquetes.
+- **Rànquings.** Dues targetes, cadascuna amb el seu selector «Total · ◀ temporada ▶» (comença per la temporada actual), un cercador i les 10 primeres files; «Veure'n més» n'afig 10 més. Cercar o canviar de pestanya o de temporada torna a començar la llista.
   - **«Persones amb més assistències»**: qui ha assistit més vegades (si hi ha empat, passa davant qui ha vingut més recentment).
-  - **«Figures més fetes»**, amb dos nivells de pestanyes. El primer tria el tipus d'event: «Tots» (tots dos tipus junts), «Assajos» o «Actuacions». El segon tria l'alçada: «Totes les alçades», «3 pisos», «4 pisos» o «5 pisos». Es poden combinar com es vulga, per exemple les figures de 4 pisos fetes només en actuacions. Canviar de pestanya, en qualsevol dels dos nivells, torna a començar la llista. Una vegada és una figura posada en un segment amb algun lloc de tronc o pinya ocupat per algú que va vindre, i l'alçada és el nombre de pisos del tronc de la figura (la base compta com a pis). Esta targeta ignora el filtre de tipus de la barra. Amb un filtre d'etiquetes, només compten els llocs de les persones amb l'etiqueta, de manera que els números queden per baix.
+  - **«Figures més fetes»**, amb dos nivells de pestanyes. El primer tria el tipus d'event: «Tots» (tots dos tipus junts), «Assajos» o «Actuacions». El segon tria l'alçada: «Totes les alçades», «3 pisos», «4 pisos» o «5 pisos». Es poden combinar com es vulga, per exemple les figures de 4 pisos fetes només en actuacions. Canviar de pestanya, en qualsevol dels dos nivells, torna a començar la llista. Una vegada és una figura posada en un segment amb algun lloc de tronc o pinya ocupat per algú que va vindre, i l'alçada és el nombre de pisos del tronc de la figura (la base compta com a pis).
 
 ### Pestanya «Figures»
 
