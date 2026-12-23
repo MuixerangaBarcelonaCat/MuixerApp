@@ -272,7 +272,7 @@ export class UserService {
       );
     } else if (person.user.passwordHash) {
       throw new BadRequestException(
-        'Aquest compte està desactivat. Activeu-lo des d\'Usuaris',
+        'Este compte està desactivat. Activeu-lo des d\'Usuaris',
       );
     } else {
       user = person.user;

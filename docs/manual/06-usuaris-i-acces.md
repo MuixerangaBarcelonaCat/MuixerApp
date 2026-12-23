@@ -43,7 +43,7 @@ Decidir qui pot entrar a MuixerApp i què hi pot fer.
 
 L'enllaç és solament per a comptes de membre que encara no s'han activat mai:
 
-- Els comptes de tècnica i d'administració no en tenen mai. Els rols s'assignen després que el membre haja activat el compte.
+- Els comptes de tècnica i d'administració no en tenen mai. Els rols s'assignen després que el membre haja activat el compte. Si un compte pendent d'activar ja té un d'estos rols, un administrador ha de canviar-lo a «Membre» abans de crear l'enllaç.
 - Un compte desactivat tampoc: cal tornar-lo a activar des d'esta pantalla. Si la persona no recorda la contrasenya, pot fer servir «Heu oblidat la contrasenya?».
 
 Trobareu el botó i les captures a [Persones](03-persones.md). Què veu el membre en entrar, a [L'app dels membres (PWA)](19-pwa.md).
