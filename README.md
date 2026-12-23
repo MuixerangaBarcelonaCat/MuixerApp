@@ -6,7 +6,7 @@ APPsistència 2.0 — Sistema de gestió d'assistència i figures per a Muixeran
 
 - **Backend**: NestJS + TypeScript + TypeORM + PostgreSQL (Docker local / VPS)
 - **Frontend Dashboard**: Angular 21+ (standalone, signals, OnPush) + Tailwind CSS v3 + DaisyUI + Angular CDK
-- **Mobile**: Angular PWA (scaffold — pendent P6)
+- **PWA**: Angular 21+ per a membres (assistència, events i perfil)
 - **Monorepo**: Nx workspace
 
 > **Nota**: Utilitzem Tailwind CSS v3 + DaisyUI v4 per estabilitat i compatibilitat.
@@ -60,6 +60,13 @@ Guia per arrencar el projecte en local amb **base de dades buida**. Les dades (p
 
 > Rang suportat de Node: `>=22.19.0 <23.0.0`. Si no tens pnpm: `corepack enable && corepack prepare pnpm@9 --activate`
 
+Amb una altra versió de Node, `pnpm` falla amb `ERR_PNPM_UNSUPPORTED_ENGINE`. Per instal·lar la correcta amb [nvm](https://github.com/nvm-sh/nvm):
+
+```bash
+nvm install 22.19.0
+nvm use 22.19.0      # cal repetir-ho a cada terminal nova si no és la versió per defecte
+```
+
 ### Migracions de base de dades
 
 | Entorn | Quan s'executen |
@@ -107,6 +114,8 @@ pnpm run dev:db
 ```
 
 Aixeca PostgreSQL 18 a `localhost:5433`.
+
+> **Si ja tenies el projecte amb PostgreSQL 16**, el volum antic no és compatible amb la versió 18 i s'ha de recrear. `pnpm run docker:clean` **esborra totes les dades locals**: fes-ne abans una còpia si les necessites. Després, torna a executar `pnpm run dev:db`.
 
 **Comprovar:**
 
@@ -164,16 +173,39 @@ pnpm run dev:dashboard
 
 Inicia sessió amb les credencials del pas 5.
 
-### 7. Omplir dades (opcional)
+### 7. Arrencar la PWA (opcional)
+
+```bash
+pnpm exec nx serve pwa
+```
+
+- PWA: [http://localhost:4300](http://localhost:4300)
+
+Necessita l'API en marxa (pas 4).
+
+### 8. Omplir dades (opcional)
 
 Des del dashboard, secció **Sincronització** (`/sync`), importa persones i events des del legacy. També pots crear temporades manualment des del CRUD.
 
 > Requereix `LEGACY_API_USERNAME` i `LEGACY_API_PASSWORD` al `.env`.
 
+### Arrencar-ho tot d'un cop
+
+Un cop fets els passos 1 i 2, pots arrencar PostgreSQL, API, dashboard i PWA amb una sola comanda, que espera que tot respongui:
+
+```bash
+pnpm run dev:up      # logs a tmp/dev-logs/
+pnpm run dev:down    # atura API, dashboard i PWA (PostgreSQL continua en marxa)
+```
+
+La primera vegada, crea també l'usuari del pas 5.
+
 ### Scripts `pnpm` per desenvolupament
 
 | Script | Descripció |
 | ------ | ---------- |
+| `pnpm run dev:up` | Arrencar-ho tot: PostgreSQL, API, dashboard i PWA |
+| `pnpm run dev:down` | Aturar API, dashboard i PWA |
 | `pnpm run dev:db` | Arrencar PostgreSQL (Docker) |
 | `pnpm run dev:api` | Arrencar API sense recàrrega automàtica (+ migracions auto) |
 | `pnpm run dev:dashboard` | Arrencar dashboard Angular |
@@ -191,6 +223,7 @@ Des del dashboard, secció **Sincronització** (`/sync`), importa persones i eve
 | Health check | `http://localhost:3000/api/health` |
 | Swagger | `http://localhost:3000/api/docs` |
 | Dashboard | `http://localhost:4200` |
+| PWA | `http://localhost:4300` |
 
 > Guia Docker ampliada: [docs/DOCKER_SETUP.md](docs/DOCKER_SETUP.md)
 
@@ -202,6 +235,9 @@ npx nx test api
 
 # Tests del Dashboard (Vitest)
 npx nx test dashboard
+
+# Tests de la PWA (Vitest)
+npx nx test pwa
 
 # Lint
 npx nx lint api
@@ -236,7 +272,7 @@ Documentació completa amb Swagger a `http://localhost:3000/api/docs`
 - ✅ **Autenticació** JWT + Refresh Tokens + Guards
 - ✅ **Sincronització** amb l'API legacy (SSE)
 - ✅ **Dashboard Angular** amb gestió de persones i events
-- ✅ **Tests unitaris** amb Jest (101 API / 22 dashboard)
+- ✅ **Tests unitaris** amb Jest (API) i Vitest (dashboard i PWA)
 - ✅ **Docker** per a PostgreSQL local i desplegament a VPS
 - ✅ **CI/CD** configurat
 
