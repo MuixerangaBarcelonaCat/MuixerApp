@@ -34,6 +34,7 @@ const makePerson = (overrides: Partial<Person> = {}): Person =>
     firstSurname: 'Doe',
     secondSurname: null,
     user: null,
+    isActive: true,
     ...overrides,
   }) as Person;
 
@@ -325,6 +326,14 @@ describe('UserService', () => {
       mockPersonRepo.findOne.mockResolvedValue(person);
 
       await expect(service.createOrRefreshInviteLink('person-uuid')).rejects.toThrow(BadRequestException);
+      expect(mockUserRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses the link of an inactive person', async () => {
+      mockPersonRepo.findOne.mockResolvedValue(makePerson({ isActive: false }));
+
+      await expect(service.createOrRefreshInviteLink('person-uuid')).rejects.toThrow(BadRequestException);
+      expect(mockDataSource.transaction).not.toHaveBeenCalled();
       expect(mockUserRepo.save).not.toHaveBeenCalled();
     });
 

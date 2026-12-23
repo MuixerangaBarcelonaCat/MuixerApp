@@ -60,7 +60,7 @@ export class UserController {
   @ApiResponse({ status: 201, description: "Enllaç d'invitació generat" })
   @ApiResponse({
     status: 400,
-    description: "La persona no existeix o el seu compte és actiu, desactivat o no és de membre",
+    description: "La persona no existeix o és inactiva, o el seu compte és actiu, desactivat o no és de membre",
   })
   createInviteLink(@Body() dto: CreateInviteLinkDto): Promise<InviteLinkResponseDto> {
     return this.userService.createOrRefreshInviteLink(dto.personId);

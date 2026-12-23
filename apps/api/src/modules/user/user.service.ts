@@ -250,6 +250,9 @@ export class UserService {
       relations: ['user'],
     });
     if (!person) throw new BadRequestException('Person not found');
+    if (!person.isActive) {
+      throw new BadRequestException('Esta persona està inactiva. Activeu-la abans de crear l\'enllaç');
+    }
 
     let user: User;
     if (!person.user) {

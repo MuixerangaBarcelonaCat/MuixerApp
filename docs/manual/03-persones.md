@@ -156,6 +156,7 @@ En els dos últims casos:
 
 L'enllaç és solament per a comptes de membre que no s'han activat mai:
 
+- Si la persona està inactiva, el botó està desactivat. Activeu-la primer.
 - Si el compte pendent és de tècnica o d'administració, el botó està desactivat. Un administrador pot canviar-ne el rol a «Membre» des d'[Usuaris i accés](06-usuaris-i-acces.md) i tornar-lo a assignar després de l'activació.
 - Si el compte s'ha desactivat després d'haver-lo fet servir, apareix «Este compte està desactivat. Activeu-lo des d'Usuaris».
 

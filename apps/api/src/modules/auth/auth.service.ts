@@ -238,15 +238,16 @@ export class AuthService {
   }
 
   /**
-   * An invite only activates a pending MEMBER account. Checked on use too: the role or the
-   * account can change after the link was created.
+   * An invite only activates a pending MEMBER account of an active person. Checked on use too:
+   * the role, the account or the person can change after the link was created.
    */
   private isInviteUsable(user: User): boolean {
     return (
       !!user.inviteExpiresAt &&
       user.inviteExpiresAt >= new Date() &&
       user.role === UserRole.MEMBER &&
-      !user.passwordHash
+      !user.passwordHash &&
+      user.person?.isActive !== false
     );
   }
 

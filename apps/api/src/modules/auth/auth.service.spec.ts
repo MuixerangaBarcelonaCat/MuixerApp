@@ -531,6 +531,7 @@ describe('AuthService', () => {
       ['an ADMIN', { role: UserRole.ADMIN }],
       ['a TECHNICAL', { role: UserRole.TECHNICAL }],
       ['a deactivated account with a password', { passwordHash: 'hash' }],
+      ['an inactive person', { person: { id: 'person-1', alias: '~joan', isActive: false } as Person }],
     ];
 
     beforeEach(() => dataSource.transaction.mockClear());
