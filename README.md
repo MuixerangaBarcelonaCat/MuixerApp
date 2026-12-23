@@ -54,11 +54,11 @@ Guia per arrencar el projecte en local amb **base de dades buida**. Les dades (p
 
 | Eina | Versió | Comprovar |
 | ---- | ------ | --------- |
-| **Node.js** | **22.16.0** (veure `.node-version`) | `node -v` |
+| **Node.js** | **22.19.0** (veure `.node-version`) | `node -v` |
 | **pnpm** | **9.x** (veure `packageManager` al `package.json`) | `pnpm -v` |
 | **Docker Desktop** | recent | `docker --version` |
 
-> Rang suportat de Node: `>=22.13.0 <23.0.0`. Si no tens pnpm: `corepack enable && corepack prepare pnpm@9 --activate`
+> Rang suportat de Node: `>=22.19.0 <23.0.0`. Si no tens pnpm: `corepack enable && corepack prepare pnpm@9 --activate`
 
 ### Migracions de base de dades
 
@@ -106,7 +106,7 @@ La `DATABASE_URL` per defecte (`localhost:5433`) ja apunta al PostgreSQL de Dock
 pnpm run dev:db
 ```
 
-Aixeca PostgreSQL 16 a `localhost:5433`.
+Aixeca PostgreSQL 18 a `localhost:5433`.
 
 **Comprovar:**
 
@@ -140,7 +140,7 @@ Al log de l'API hauries de veure les migracions TypeORM executant-se la primera 
 curl -X POST http://localhost:3000/api/auth/setup/user \
   -H "X-Setup-Token: <el-teu-SETUP_TOKEN-del-.env>" \
   -H "Content-Type: application/json" \
-  -d '{"email": "admin@example.com", "password": "canvia-me-123", "role": "ADMIN"}'
+  -d '{"email": "admin@example.com", "password": "canvia-me-123"}'
 ```
 
 **Comprovar** (login):
@@ -148,7 +148,7 @@ curl -X POST http://localhost:3000/api/auth/setup/user \
 ```bash
 curl -s -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email": "admin@example.com", "password": "canvia-me-123"}' \
+  -d '{"email": "admin@example.com", "password": "canvia-me-123", "clientType": "dashboard"}' \
   | head -c 200
 ```
 
@@ -175,7 +175,7 @@ Des del dashboard, secció **Sincronització** (`/sync`), importa persones i eve
 | Script | Descripció |
 | ------ | ---------- |
 | `pnpm run dev:db` | Arrencar PostgreSQL (Docker) |
-| `pnpm run dev:api` | Arrencar API en mode watch (+ migracions auto) |
+| `pnpm run dev:api` | Arrencar API sense recàrrega automàtica (+ migracions auto) |
 | `pnpm run dev:dashboard` | Arrencar dashboard Angular |
 | `pnpm run migration:run` | Aplicar migracions manualment |
 | `pnpm run migration:show` | Veure migracions pendents/aplicades |
