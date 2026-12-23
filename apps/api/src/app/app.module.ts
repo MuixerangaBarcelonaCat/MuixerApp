@@ -23,6 +23,7 @@ import { CollaSettingsModule } from '../modules/colla-settings/colla-settings.mo
 import { AuditModule } from '../modules/audit/audit.module';
 import { MeModule } from '../modules/me/me.module';
 import { EventSummaryModule } from '../modules/event-summary/event-summary.module';
+import { StatisticsModule } from '../modules/statistics/statistics.module';
 import { MailModule } from '../modules/mail/mail.module';
 import { NewsModule } from '../modules/news/news.module';
 import { PushNotificationModule } from '../modules/push-notification/push-notification.module';
@@ -56,6 +57,7 @@ import { RolesGuard } from '../modules/auth/guards/roles.guard';
     AuditModule,
     MeModule,
     EventSummaryModule,
+    StatisticsModule,
     MailModule,
     NewsModule,
     PushNotificationModule,

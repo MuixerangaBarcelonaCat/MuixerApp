@@ -69,6 +69,8 @@ import { AddPushSubscriptionTestedAudit1787000000000 } from './1787000000000-Add
 import { AddUserPwaInstalledAt1787100000000 } from './1787100000000-AddUserPwaInstalledAt';
 import { AddPersonDeletedAudit1787200000000 } from './1787200000000-AddPersonDeletedAudit';
 import { AddRevisionCounters1787300000000 } from './1787300000000-AddRevisionCounters';
+import { AddAbsenceStreakThresholds1787400000000 } from './1787400000000-AddAbsenceStreakThresholds';
+import { ImportPersonGenders1787500000000 } from './1787500000000-ImportPersonGenders';
 
 export const migrations: (new () => MigrationInterface)[] = [
   InitialSchema1748600000000,
@@ -141,4 +143,6 @@ export const migrations: (new () => MigrationInterface)[] = [
   AddUserPwaInstalledAt1787100000000,
   AddPersonDeletedAudit1787200000000,
   AddRevisionCounters1787300000000,
+  AddAbsenceStreakThresholds1787400000000,
+  ImportPersonGenders1787500000000,
 ];

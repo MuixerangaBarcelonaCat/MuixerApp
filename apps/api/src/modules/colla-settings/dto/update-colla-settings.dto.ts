@@ -16,7 +16,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { HeightGapThreshold, RehearsalDefaults, ShirtRequirements, TroncHeightThresholds, UpdateCollaSettings } from '@muixer/shared';
+import { HeightGapThreshold, RehearsalDefaults, ShirtRequirements, StreakThresholds, TroncHeightThresholds, UpdateCollaSettings } from '@muixer/shared';
 
 const WHOLE = { message: 'El valor ha de ser un nombre enter.' };
 
@@ -60,6 +60,20 @@ class TroncHeightThresholdsDto implements TroncHeightThresholds {
   @ValidateNested()
   @Type(() => HeightGapThresholdDto)
   support: HeightGapThresholdDto;
+}
+
+class StreakThresholdsDto implements StreakThresholds {
+  @ApiProperty({ example: 5 })
+  @IsInt(WHOLE)
+  @Min(1, { message: 'El nombre mínim és 1.' })
+  @Max(50, { message: 'El nombre màxim és 50.' })
+  rehearsals: number;
+
+  @ApiProperty({ example: 2 })
+  @IsInt(WHOLE)
+  @Min(1, { message: 'El nombre mínim és 1.' })
+  @Max(50, { message: 'El nombre màxim és 50.' })
+  performances: number;
 }
 
 class RehearsalDefaultsDto implements RehearsalDefaults {
@@ -139,6 +153,12 @@ export class UpdateCollaSettingsDto implements UpdateCollaSettings {
   @Min(1, { message: "L'edat mínima és 1 any." })
   @Max(25, { message: "L'edat màxima és 25 anys." })
   majorityAge?: number;
+
+  @ApiPropertyOptional({ type: StreakThresholdsDto, description: 'Events seguits sense venir a partir dels quals algú és possible baixa.' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StreakThresholdsDto)
+  absenceStreakThresholds?: StreakThresholdsDto;
 
   @ApiPropertyOptional({ type: RehearsalDefaultsDto, description: "Amb què comença un assaig nou al formulari d'esdeveniment." })
   @IsOptional()

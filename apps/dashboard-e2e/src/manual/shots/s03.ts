@@ -134,6 +134,16 @@ export const s03: ManualShot[] = [
     },
     clip: 'lib-card[title="Persones"] > *',
   },
+  {
+    file: '21-config-colla-baixes.png',
+    app: 'dashboard',
+    path: '/config/colla',
+    ready: '[data-testid="colla-settings-save"]',
+    prepare: async (page) => {
+      await page.locator('lib-card[title="Possibles baixes"] > *').scrollIntoViewIfNeeded();
+    },
+    clip: 'lib-card[title="Possibles baixes"] > *',
+  },
 
   // ── 06 Usuaris i accés ───────────────────────────────────────
   {

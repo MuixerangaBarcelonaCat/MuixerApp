@@ -1,0 +1,47 @@
+<div class="flex flex-col gap-4">
+  <app-page-header title="Estadístiques" />
+
+  <lib-tabs
+    [tabs]="tabs"
+    [activeId]="activeTab()"
+    ariaLabel="Seccions de les estadístiques"
+    panelIdPrefix="statistics-tabpanel-"
+    (activeIdChange)="selectTab($event)"
+  />
+
+  <div role="tabpanel" [id]="'statistics-tabpanel-' + activeTab()">
+    @switch (activeTab()) {
+      @case ('general') {
+        <app-statistics-general-tab
+          [filters]="generalFilters"
+          [seasons]="seasonsAscending()"
+          [currentSeasonId]="currentSeason()?.id ?? null"
+        />
+      }
+      @case ('figures') {
+        <app-statistics-figures-tab
+          [seasons]="seasonsAscending()"
+          [currentSeasonId]="currentSeason()?.id ?? null"
+        />
+      }
+      @case ('persons') {
+        <app-statistics-persons-tab
+          [seasons]="seasonsAscending()"
+          [currentSeasonId]="currentSeason()?.id ?? null"
+        />
+      }
+      @case ('directions') {
+        <app-statistics-directions-tab
+          [seasons]="seasonsAscending()"
+          [currentSeasonId]="currentSeason()?.id ?? null"
+        />
+      }
+      @case ('events') {
+        <app-statistics-events-tab
+          [seasons]="seasonsAscending()"
+          [currentSeasonId]="currentSeason()?.id ?? null"
+        />
+      }
+    }
+  </div>
+</div>

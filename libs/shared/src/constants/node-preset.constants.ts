@@ -54,7 +54,7 @@ export interface DirectionNodePreset extends NodePreset {
 }
 
 export const DIRECTION_NODE_PRESETS: DirectionNodePreset[] = [
-  { zone: FigureZone.DIRECTION, positionType: 'direccio-tronc',   label: 'Direcció tronc',   shortLabel: 'Tronc',   slotOrder: 0, projectionMarker: null, width: 90, height: 44, shape: NodeShape.RECTANGLE, requiresCustomLabel: false },
+  { zone: FigureZone.DIRECTION, positionType: 'direccio-tronc',   label: 'Direcció figura',   shortLabel: 'Tronc',   slotOrder: 0, projectionMarker: null, width: 90, height: 44, shape: NodeShape.RECTANGLE, requiresCustomLabel: false },
   { zone: FigureZone.DIRECTION, positionType: 'direccio-xicalla', label: 'Direcció xicalla', shortLabel: 'Xicalla', slotOrder: 1, projectionMarker: 'X',  width: 90, height: 44, shape: NodeShape.RECTANGLE, requiresCustomLabel: false },
   { zone: FigureZone.DIRECTION, positionType: 'direccio-pinya',   label: 'Direcció pinya',   shortLabel: 'Pinya',   slotOrder: 2, projectionMarker: 'P',  width: 90, height: 44, shape: NodeShape.RECTANGLE, requiresCustomLabel: false },
 ];

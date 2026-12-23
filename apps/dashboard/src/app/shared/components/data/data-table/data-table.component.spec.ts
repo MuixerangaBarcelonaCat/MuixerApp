@@ -1,3 +1,4 @@
+import { Component, TemplateRef, computed, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
@@ -568,5 +569,140 @@ describe('DataTableComponent suffix icons', () => {
     const marks: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('[aria-label="Xicalla"]'));
     expect(marks).toHaveLength(1);
     expect(marks[0].querySelector('svg')).toBeTruthy();
+  });
+});
+
+describe('DataTableComponent custom cell templates', () => {
+  const originalMatchMedia = window.matchMedia;
+
+  interface BarRow {
+    id: string;
+    name: string;
+    value: number;
+  }
+
+  @Component({
+    imports: [DataTableComponent],
+    template: `
+      <ng-template #bar let-row><span class="custom-bar">{{ row.name }}:{{ row.value }}</span></ng-template>
+      <app-data-table [items]="items" [columns]="columns()" />
+    `,
+  })
+  class HostComponent {
+    readonly bar = viewChild.required<TemplateRef<{ $implicit: BarRow }>>('bar');
+    items: BarRow[] = [
+      { id: '1', name: 'A', value: 3 },
+      { id: '2', name: 'B', value: 5 },
+    ];
+    readonly columns = computed<ColumnDef<BarRow>[]>(() => [
+      { key: 'name', label: 'Nom', defaultVisible: true, primary: true },
+      { key: 'bar', label: 'Barra', defaultVisible: true, type: 'custom', cellTemplate: this.bar() },
+    ]);
+  }
+
+  const mockMatchMedia = (matches: boolean) => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+  };
+
+  const render = async () => {
+    await TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [provideRouter([]), allLucideIconsProvider],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    return fixture;
+  };
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+  });
+
+  it('renders the template for each row in table mode, with the row as implicit context', async () => {
+    mockMatchMedia(false);
+    const fixture = await render();
+    const cells = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('table .custom-bar'));
+    expect(cells.map((c) => c.textContent?.trim())).toEqual(['A:3', 'B:5']);
+  });
+
+  it('renders the template for each row in card mode', async () => {
+    mockMatchMedia(true);
+    const fixture = await render();
+    expect(fixture.nativeElement.querySelector('table')).toBeNull();
+    const cells = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.custom-bar'));
+    expect(cells.map((c) => c.textContent?.trim())).toEqual(['A:3', 'B:5']);
+  });
+});
+
+describe('DataTableComponent sort cycle', () => {
+  interface SortRow {
+    id: string;
+    name: string;
+    count: number;
+  }
+
+  const columns: ColumnDef<SortRow>[] = [
+    { key: 'name', label: 'Nom', defaultVisible: true, sortField: 'name' },
+    { key: 'count', label: 'Vegades', defaultVisible: true, sortField: 'count', firstSortOrder: 'DESC' },
+  ];
+
+  let fixture: ComponentFixture<DataTableComponent<SortRow>>;
+  let emitted: { field: string; order: string | undefined }[];
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [DataTableComponent],
+      providers: [allLucideIconsProvider],
+    }).compileComponents();
+    fixture = TestBed.createComponent(DataTableComponent<SortRow>);
+    fixture.componentRef.setInput('items', [{ id: '1', name: 'A', count: 3 }]);
+    fixture.componentRef.setInput('columns', columns);
+    emitted = [];
+    fixture.componentInstance.sortChange.subscribe((change) => emitted.push(change));
+    fixture.detectChanges();
+  });
+
+  const sortBy = (field: string | undefined, order: 'ASC' | 'DESC' | undefined) => {
+    fixture.componentRef.setInput('sortBy', field);
+    fixture.componentRef.setInput('sortOrder', order);
+    fixture.detectChanges();
+  };
+
+  it('cycles ASC → DESC → none by default', () => {
+    const cmp = fixture.componentInstance;
+    cmp.onSort(columns[0]);
+    sortBy('name', 'ASC');
+    cmp.onSort(columns[0]);
+    sortBy('name', 'DESC');
+    cmp.onSort(columns[0]);
+    expect(emitted).toEqual([
+      { field: 'name', order: 'ASC' },
+      { field: 'name', order: 'DESC' },
+      { field: 'name', order: undefined },
+    ]);
+  });
+
+  it('starts from `firstSortOrder`: DESC → ASC → none', () => {
+    const cmp = fixture.componentInstance;
+    cmp.onSort(columns[1]);
+    sortBy('count', 'DESC');
+    cmp.onSort(columns[1]);
+    sortBy('count', 'ASC');
+    cmp.onSort(columns[1]);
+    expect(emitted).toEqual([
+      { field: 'count', order: 'DESC' },
+      { field: 'count', order: 'ASC' },
+      { field: 'count', order: undefined },
+    ]);
   });
 });

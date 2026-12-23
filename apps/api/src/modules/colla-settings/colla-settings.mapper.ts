@@ -16,6 +16,7 @@ export function toCollaSettings(row: CollaSettingsEntity): CollaSettings {
     autoCheckInPerformances: row.autoCheckInPerformances,
     defaultTagId: row.defaultTagId,
     majorityAge: row.majorityAge,
+    absenceStreakThresholds: { rehearsals: row.absenceStreakRehearsals, performances: row.absenceStreakPerformances },
     rehearsalDefaults: {
       title: row.rehearsalDefaultTitle,
       startTime: row.rehearsalDefaultStartTime,
@@ -40,6 +41,8 @@ export function toCollaSettingsColumns(settings: CollaSettings): CollaSettingsCo
     autoCheckInPerformances: settings.autoCheckInPerformances,
     defaultTagId: settings.defaultTagId,
     majorityAge: settings.majorityAge,
+    absenceStreakRehearsals: settings.absenceStreakThresholds.rehearsals,
+    absenceStreakPerformances: settings.absenceStreakThresholds.performances,
     rehearsalDefaultTitle: settings.rehearsalDefaults.title,
     rehearsalDefaultStartTime: settings.rehearsalDefaults.startTime,
     rehearsalDefaultLocation: settings.rehearsalDefaults.location,

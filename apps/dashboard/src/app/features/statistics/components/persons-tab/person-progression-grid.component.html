@@ -1,0 +1,143 @@
+<lib-card title="Posicions i progressió">
+  <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <ul class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      @for (item of summary(); track item.zone + item.label) {
+        <li data-testid="progression-summary">
+          <app-position-chip
+            [zone]="item.zone"
+            [positionType]="item.positionType"
+            [label]="item.label"
+            [count]="item.total"
+          />
+        </li>
+      }
+    </ul>
+    <div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+      <app-scope-pager
+        [seasons]="orderedSeasons()"
+        [value]="pagerValue()"
+        (valueChange)="setScope($event)"
+      />
+      <lib-tabs
+        [tabs]="areaTabs"
+        [activeId]="area()"
+        ariaLabel="Zona de les posicions"
+        (activeIdChange)="setArea($event)"
+      />
+    </div>
+  </div>
+
+  @if (figures().length === 0) {
+    <lib-empty-state [message]="emptyText()" />
+  } @else {
+    <div class="relative overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-base-content/20">
+            <th
+              scope="col"
+              class="sticky left-0 z-raised bg-base-100 text-left"
+            >
+              <span class="sr-only">Posició</span>
+            </th>
+            @for (column of columns(); track column.key) {
+              <th
+                scope="col"
+                class="whitespace-nowrap px-2 py-1 text-left font-medium text-base-content/60"
+                data-testid="progression-column"
+              >
+                {{ column.label }}
+              </th>
+            }
+            <th scope="col" class="px-2 py-1 text-right font-medium">Total</th>
+          </tr>
+        </thead>
+        @for (figure of figures(); track figure.templateId) {
+          <tbody>
+            <tr>
+              <th
+                scope="rowgroup"
+                class="sticky left-0 z-raised bg-base-100 pr-2 pt-3 text-left font-semibold"
+                data-testid="progression-figure"
+              >
+                {{ figure.templateName }}
+              </th>
+              <td [attr.colspan]="columns().length + 1"></td>
+            </tr>
+            @for (row of figure.rows; track row.positionKey) {
+              <tr
+                class="border-b border-base-content/10"
+                data-testid="progression-row"
+              >
+                <th
+                  scope="row"
+                  class="sticky left-0 z-raised bg-base-100 py-1 pr-2 text-left"
+                >
+                  <app-position-chip
+                    [zone]="row.zone"
+                    [positionType]="row.positionType"
+                    [label]="row.label"
+                  />
+                </th>
+                @for (cell of row.cells; track $index) {
+                  <td class="px-2 py-1">
+                    @if (isTotal()) {
+                      @if (cell.count > 0) {
+                        <span
+                          class="whitespace-nowrap tabular-nums"
+                          data-testid="progression-count"
+                        >
+                          {{ cell.count }}
+                          @if (cell.debut) {
+                            <span aria-hidden="true">★</span>
+                            <span class="sr-only">estrena</span>
+                          }
+                        </span>
+                      }
+                    } @else if (cell.count > 0) {
+                      <div class="flex w-max max-w-24 flex-wrap">
+                        @for (marker of cell.markers; track $index) {
+                          <button
+                            type="button"
+                            class="size-6 rounded-sm leading-none hover:bg-base-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                            data-testid="progression-marker"
+                            [class]="marker.class"
+                            [attr.aria-label]="marker.name"
+                            [attr.title]="marker.name"
+                            (click)="markerSelected.emit(marker.selection)"
+                          >
+                            {{ marker.glyph }}
+                          </button>
+                        }
+                      </div>
+                    }
+                  </td>
+                }
+                <td class="px-2 py-1 text-right font-medium tabular-nums">
+                  {{ row.total }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+    </div>
+    <div
+      class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-base-content/60"
+      data-testid="progression-legend"
+    >
+      @if (!isTotal()) {
+        <span
+          ><span class="text-primary" aria-hidden="true">●</span> assaig</span
+        >
+        <span
+          ><span class="text-accent" aria-hidden="true">◆</span> actuació</span
+        >
+      }
+      <span
+        ><span aria-hidden="true">★</span> primera actuació registrada en la
+        posició</span
+      >
+    </div>
+  }
+</lib-card>

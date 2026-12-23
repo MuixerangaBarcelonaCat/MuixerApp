@@ -94,6 +94,10 @@ export class CollaSettingsComponent {
     autoCheckInPerformances: [true],
     defaultTagId: [''],
     majorityAge: [0, range(1, 25)],
+    absenceStreakThresholds: this.fb.group({
+      rehearsals: [0, range(1, 50)],
+      performances: [0, range(1, 50)],
+    }),
     rehearsalDefaults: this.fb.group({
       title: ['', Validators.maxLength(200)],
       startTime: ['', Validators.pattern(/^([01]\d|2[0-3]):[0-5]\d$/)],

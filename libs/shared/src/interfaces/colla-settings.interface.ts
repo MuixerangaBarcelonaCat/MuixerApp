@@ -1,4 +1,5 @@
 import { TroncHeightThresholds } from '../utils/tronc-height.util';
+import { StreakThresholds } from './statistics/statistics-responses.interface';
 
 /** Checked-in (`ASSISTIT`) events a person needs to be given the camisa, counted over all seasons. */
 export interface ShirtRequirements {
@@ -33,6 +34,8 @@ export interface CollaSettings {
   defaultTagId: string | null;
   /** Age from which a person with a known birth date stops being xicalla. */
   majorityAge: number;
+  /** Events in a row without coming (and without an answer) from which a person shows up as a possible drop-out in the statistics. */
+  absenceStreakThresholds: StreakThresholds;
   rehearsalDefaults: RehearsalDefaults;
 }
 

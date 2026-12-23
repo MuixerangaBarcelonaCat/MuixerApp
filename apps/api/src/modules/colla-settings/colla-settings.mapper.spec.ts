@@ -17,6 +17,8 @@ const row = (): CollaSettingsEntity =>
     autoCheckInPerformances: false,
     defaultTagId: 'tag-id',
     majorityAge: 18,
+    absenceStreakRehearsals: 7,
+    absenceStreakPerformances: 3,
     rehearsalDefaultTitle: 'Assaig de dijous',
     rehearsalDefaultStartTime: null,
     rehearsalDefaultLocation: 'Local de la colla',
@@ -36,6 +38,7 @@ describe('colla settings mapper', () => {
       autoCheckInPerformances: false,
       defaultTagId: 'tag-id',
       majorityAge: 18,
+      absenceStreakThresholds: { rehearsals: 7, performances: 3 },
       rehearsalDefaults: {
         title: 'Assaig de dijous',
         startTime: null,
@@ -59,6 +62,8 @@ describe('colla settings mapper', () => {
       shirtRequiredPerformances: 2,
       troncSupportErrorCm: 5,
       defaultTagId: null,
+      absenceStreakRehearsals: 5,
+      absenceStreakPerformances: 2,
     });
   });
 });
