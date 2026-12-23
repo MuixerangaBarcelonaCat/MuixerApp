@@ -238,6 +238,19 @@ export class AuthService {
   }
 
   /**
+   * An invite only activates a pending MEMBER account. Checked on use too: the role or the
+   * account can change after the link was created.
+   */
+  private isInviteUsable(user: User): boolean {
+    return (
+      !!user.inviteExpiresAt &&
+      user.inviteExpiresAt >= new Date() &&
+      user.role === UserRole.MEMBER &&
+      !user.passwordHash
+    );
+  }
+
+  /**
    * Activa el compte d'un membre a partir del enllaç d'invitació: estableix email i contrasenya,
    * promociona la seva pròpia `Person` (surt de provisional, elimina el prefix `~` de l'àlies) i
    * registra l'acceptació de la política de privacitat — tot en una única transacció — i fa
@@ -253,7 +266,7 @@ export class AuthService {
       relations: ['person'],
     });
 
-    if (!user || !user.inviteExpiresAt || user.inviteExpiresAt < new Date()) {
+    if (!user || !this.isInviteUsable(user)) {
       throw new UnauthorizedException('Invitació invàlida o caducada');
     }
 
@@ -344,7 +357,7 @@ export class AuthService {
       relations: ['person'],
     });
 
-    if (!user || !user.inviteExpiresAt || user.inviteExpiresAt < new Date()) {
+    if (!user || !this.isInviteUsable(user)) {
       throw new UnauthorizedException('Invitació invàlida o caducada');
     }
 
@@ -363,7 +376,7 @@ export class AuthService {
         phone: person.phone,
         birthDate: person.birthDate ? formatDateOnly(person.birthDate) : null,
       },
-      expiresAt: user.inviteExpiresAt.toISOString(),
+      expiresAt: user.inviteExpiresAt!.toISOString(),
       legalDocument: { content: legalDocument.content, version: legalDocument.version },
     };
   }

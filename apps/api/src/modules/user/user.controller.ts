@@ -58,13 +58,12 @@ export class UserController {
     summary: "Crea (o regenera) un enllaç d'invitació per activar el compte d'una persona",
   })
   @ApiResponse({ status: 201, description: "Enllaç d'invitació generat" })
-  @ApiResponse({ status: 400, description: "La persona no existeix o ja té un compte actiu" })
-  @ApiResponse({ status: 403, description: "Solament un ADMIN pot generar l'enllaç d'un compte ADMIN" })
-  createInviteLink(
-    @Body() dto: CreateInviteLinkDto,
-    @CurrentUser() actor: JwtPayload,
-  ): Promise<InviteLinkResponseDto> {
-    return this.userService.createOrRefreshInviteLink(dto.personId, actor.role);
+  @ApiResponse({
+    status: 400,
+    description: "La persona no existeix o el seu compte és actiu, desactivat o no és de membre",
+  })
+  createInviteLink(@Body() dto: CreateInviteLinkDto): Promise<InviteLinkResponseDto> {
+    return this.userService.createOrRefreshInviteLink(dto.personId);
   }
 
   @Get()

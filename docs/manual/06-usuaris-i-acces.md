@@ -41,7 +41,10 @@ Decidir qui pot entrar a MuixerApp i què hi pot fer.
 5. Fins que no l'activa, la fitxa diu «Pendent d'activar». Després diu «Compte actiu».
 6. L'enllaç caduca al cap de 72 hores. Si caduca, torneu a fer clic a «Crea enllaç d'invitació»: se'n crea un de nou i l'anterior deixa de funcionar.
 
-Si el compte és d'administració (ADMIN) i està desactivat, solament un altre administrador pot crear-ne l'enllaç.
+L'enllaç és solament per a comptes de membre que encara no s'han activat mai:
+
+- Els comptes de tècnica i d'administració no en tenen mai. Els rols s'assignen després que el membre haja activat el compte.
+- Un compte desactivat tampoc: cal tornar-lo a activar des d'esta pantalla. Si la persona no recorda la contrasenya, pot fer servir «Heu oblidat la contrasenya?».
 
 Trobareu el botó i les captures a [Persones](03-persones.md). Què veu el membre en entrar, a [L'app dels membres (PWA)](19-pwa.md).
 

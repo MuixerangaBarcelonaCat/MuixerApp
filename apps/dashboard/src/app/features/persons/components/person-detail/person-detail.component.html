@@ -367,9 +367,15 @@
                     <dt class="text-xs text-base-content/50 font-medium">Compte vinculat</dt>
                     <lib-badge variant="warning" size="xs">Pendent d'activar</lib-badge>
                   </div>
-                  <lib-button variant="primary" size="sm" [loading]="creatingInviteLink()" (clicked)="createInviteLink()">
-                    Crea enllaç d'invitació
-                  </lib-button>
+                  @if (person()!.user!.role === 'MEMBER') {
+                    <lib-button variant="primary" size="sm" [loading]="creatingInviteLink()" (clicked)="createInviteLink()">
+                      Crea enllaç d'invitació
+                    </lib-button>
+                  } @else {
+                    <div class="tooltip tooltip-right" data-tip="Els enllaços d'invitació són solament per a comptes de membre. Un administrador pot activar este compte des d'Usuaris.">
+                      <lib-button variant="primary" size="sm" disabled>Crea enllaç d'invitació</lib-button>
+                    </div>
+                  }
                 </div>
               } @else if (primaryDelegate(); as primary) {
                 <div class="flex justify-between items-start">

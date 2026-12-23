@@ -295,7 +295,7 @@ describe('UserService', () => {
   describe('createOrRefreshInviteLink', () => {
     it('throws BadRequestException when person not found', async () => {
       mockPersonRepo.findOne.mockResolvedValue(null);
-      await expect(service.createOrRefreshInviteLink('bad-id', UserRole.ADMIN)).rejects.toThrow(
+      await expect(service.createOrRefreshInviteLink('bad-id')).rejects.toThrow(
         BadRequestException,
       );
     });
@@ -304,31 +304,28 @@ describe('UserService', () => {
       const person = makePerson({ user: makeUser({ isActive: true }) });
       mockPersonRepo.findOne.mockResolvedValue(person);
 
-      await expect(service.createOrRefreshInviteLink('person-uuid', UserRole.ADMIN)).rejects.toThrow(
+      await expect(service.createOrRefreshInviteLink('person-uuid')).rejects.toThrow(
         BadRequestException,
       );
     });
 
-    it('refuses a TECHNICAL asking for the link of an inactive ADMIN account', async () => {
-      const person = makePerson({ user: makeUser({ isActive: false, role: UserRole.ADMIN }) });
+    it.each([UserRole.ADMIN, UserRole.TECHNICAL])(
+      'refuses the link of an inactive %s account',
+      async (role) => {
+        const person = makePerson({ user: makeUser({ isActive: false, role, passwordHash: null as unknown as string }) });
+        mockPersonRepo.findOne.mockResolvedValue(person);
+
+        await expect(service.createOrRefreshInviteLink('person-uuid')).rejects.toThrow(BadRequestException);
+        expect(mockUserRepo.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses the link of a deactivated account that already has a password', async () => {
+      const person = makePerson({ user: makeUser({ isActive: false, role: UserRole.MEMBER, passwordHash: 'hash' }) });
       mockPersonRepo.findOne.mockResolvedValue(person);
 
-      await expect(
-        service.createOrRefreshInviteLink('person-uuid', UserRole.TECHNICAL),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.createOrRefreshInviteLink('person-uuid')).rejects.toThrow(BadRequestException);
       expect(mockUserRepo.save).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      [UserRole.ADMIN, UserRole.ADMIN],
-      [UserRole.TECHNICAL, UserRole.MEMBER],
-    ])('lets %s generate the link of an inactive %s account', async (actorRole, targetRole) => {
-      const person = makePerson({ user: makeUser({ isActive: false, role: targetRole }) });
-      mockPersonRepo.findOne.mockResolvedValue(person);
-
-      await service.createOrRefreshInviteLink('person-uuid', actorRole);
-
-      expect(mockUserRepo.save).toHaveBeenCalledWith(expect.objectContaining({ role: targetRole }));
     });
 
     it('creates a new inactive user with a null email when the person has none', async () => {
@@ -341,7 +338,7 @@ describe('UserService', () => {
       mockDataSource.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
       mockUserRepo.save.mockImplementation(async (u: User) => u);
 
-      await service.createOrRefreshInviteLink('person-uuid', UserRole.ADMIN);
+      await service.createOrRefreshInviteLink('person-uuid');
 
       expect(manager.create).toHaveBeenCalledWith(
         User,
@@ -359,7 +356,7 @@ describe('UserService', () => {
       mockDataSource.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
       mockUserRepo.save.mockImplementation(async (u: User) => u);
 
-      await service.createOrRefreshInviteLink('person-uuid', UserRole.ADMIN);
+      await service.createOrRefreshInviteLink('person-uuid');
 
       expect(mockDataSource.transaction).toHaveBeenCalledTimes(1);
       expect(mockPersonDelegateService.demotePrimaryIfAny).toHaveBeenCalledWith(
@@ -369,12 +366,12 @@ describe('UserService', () => {
     });
 
     it('reuses the existing user without opening a transaction when inactive', async () => {
-      const existingUser = makeUser({ id: 'user-uuid', isActive: false });
+      const existingUser = makeUser({ id: 'user-uuid', isActive: false, passwordHash: null as unknown as string });
       const person = makePerson({ user: existingUser });
       mockPersonRepo.findOne.mockResolvedValue(person);
       mockUserRepo.save.mockImplementation(async (u: User) => u);
 
-      await service.createOrRefreshInviteLink('person-uuid', UserRole.ADMIN);
+      await service.createOrRefreshInviteLink('person-uuid');
 
       expect(mockDataSource.transaction).not.toHaveBeenCalled();
       expect(mockUserRepo.save).toHaveBeenCalledWith(
@@ -387,13 +384,13 @@ describe('UserService', () => {
     });
 
     it('sets expiration ~72h in the future by default', async () => {
-      const existingUser = makeUser({ id: 'user-uuid', isActive: false });
+      const existingUser = makeUser({ id: 'user-uuid', isActive: false, passwordHash: null as unknown as string });
       const person = makePerson({ user: existingUser });
       mockPersonRepo.findOne.mockResolvedValue(person);
       mockUserRepo.save.mockImplementation(async (u: User) => u);
 
       const before = Date.now();
-      const result = await service.createOrRefreshInviteLink('person-uuid', UserRole.ADMIN);
+      const result = await service.createOrRefreshInviteLink('person-uuid');
       const after = Date.now();
 
       const expiry = new Date(result.expiresAt).getTime();
@@ -404,12 +401,12 @@ describe('UserService', () => {
     });
 
     it('stores a hash of the invite token, not the raw token', async () => {
-      const existingUser = makeUser({ id: 'user-uuid', isActive: false });
+      const existingUser = makeUser({ id: 'user-uuid', isActive: false, passwordHash: null as unknown as string });
       const person = makePerson({ user: existingUser });
       mockPersonRepo.findOne.mockResolvedValue(person);
       mockUserRepo.save.mockImplementation(async (u: User) => u);
 
-      const result = await service.createOrRefreshInviteLink('person-uuid', UserRole.ADMIN);
+      const result = await service.createOrRefreshInviteLink('person-uuid');
       const rawToken = new URL(result.inviteUrl).searchParams.get('token')!;
 
       const savedUser = mockUserRepo.save.mock.calls[0][0] as User;
@@ -418,7 +415,7 @@ describe('UserService', () => {
     });
 
     it('builds the invite URL from PWA_SITE_ADDRESS with an /activate?token= path', async () => {
-      const existingUser = makeUser({ id: 'user-uuid', isActive: false });
+      const existingUser = makeUser({ id: 'user-uuid', isActive: false, passwordHash: null as unknown as string });
       const person = makePerson({ user: existingUser });
       mockPersonRepo.findOne.mockResolvedValue(person);
       mockUserRepo.save.mockImplementation(async (u: User) => u);
@@ -426,13 +423,13 @@ describe('UserService', () => {
         key === 'PWA_SITE_ADDRESS' ? 'app.example.com' : undefined,
       );
 
-      const result = await service.createOrRefreshInviteLink('person-uuid', UserRole.ADMIN);
+      const result = await service.createOrRefreshInviteLink('person-uuid');
 
       expect(result.inviteUrl).toMatch(/^https?:\/\/app\.example\.com\/activate\?token=.+$/);
     });
 
     it('prefers PWA_PUBLIC_URL over PWA_SITE_ADDRESS (host move: site address lists two hosts)', async () => {
-      const existingUser = makeUser({ id: 'user-uuid', isActive: false });
+      const existingUser = makeUser({ id: 'user-uuid', isActive: false, passwordHash: null as unknown as string });
       const person = makePerson({ user: existingUser });
       mockPersonRepo.findOne.mockResolvedValue(person);
       mockUserRepo.save.mockImplementation(async (u: User) => u);
@@ -442,7 +439,7 @@ describe('UserService', () => {
       };
       mockConfigService.get.mockImplementation((key: string) => env[key]);
 
-      const result = await service.createOrRefreshInviteLink('person-uuid', UserRole.ADMIN);
+      const result = await service.createOrRefreshInviteLink('person-uuid');
 
       expect(result.inviteUrl).toMatch(/^https:\/\/new\.example\.com\/activate\?token=[0-9a-f]+$/);
     });

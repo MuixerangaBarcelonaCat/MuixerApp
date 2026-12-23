@@ -5,6 +5,7 @@ import {
   OnboardingStatus,
   TagCategory,
   TagCompliance,
+  UserRole,
   evaluateTagCompliance,
 } from '@muixer/shared';
 
@@ -37,6 +38,9 @@ class PersonSelfUserDto {
 
   @Expose()
   isActive: boolean;
+
+  @Expose()
+  role: UserRole;
 }
 
 export class PersonResponseDto {

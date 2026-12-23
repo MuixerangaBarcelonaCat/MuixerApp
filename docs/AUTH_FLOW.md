@@ -65,7 +65,7 @@ Què **sí** pot fer un tècnic per ajudar-lo:
 
 **Important — si un membre JA actiu ha perdut l'accés del tot (mòbil perdut, no recorda ni el correu):** el tècnic li diu quin correu té al compte i, si cal, l'hi canvia per un al qual sí puga accedir; a partir d'ací, "Heu oblidat la contrasenya?". Que la persona s'el canvie ella mateixa segueix requerint la contrasenya actual.
 
-**Qui pot veure/reenviar l'enllaç d'invitació d'una persona:** només ADMIN/TECHNICAL des del Dashboard (fitxa de la persona). Si el compte és ADMIN, només un altre ADMIN pot generar-lo. El sistema no l'envia mai automàticament — sempre passa per una persona real que el reenvia a mà, per això no cal tindre un email configurat per a cada membre per activar el compte.
+**Qui pot veure/reenviar l'enllaç d'invitació d'una persona:** només ADMIN/TECHNICAL des del Dashboard (fitxa de la persona). Només es genera per a comptes MEMBER pendents d'activar (mai TECHNICAL/ADMIN ni comptes desactivats amb contrasenya). El sistema no l'envia mai automàticament — sempre passa per una persona real que el reenvia a mà, per això no cal tindre un email configurat per a cada membre per activar el compte.
 
 ---
 
@@ -223,13 +223,17 @@ POST /users/invite-link             →     UserController.createInviteLink()
                                           │   (email: null, isActive: false, role: MEMBER)
                                           │   i degrada el delegat primari si n'hi ha
                                           ├─ person.user actiu? → 400 (ja té compte)
-                                          ├─ compte ADMIN i qui ho demana no ho és? → 403
+                                          ├─ rol diferent de MEMBER? → 400
+                                          ├─ compte desactivat (ja té contrasenya)? → 400
                                           ├─ genera token (randomBytes) + SHA-256 hash
                                           ├─ inviteExpiresAt = now + INVITE_TOKEN_TTL_HOURS
                                     ←     { inviteUrl, expiresAt }
 ```
 
-El botó **"Crea enllaç d'invitació"** no es desactiva mai: repetir la crida regenera el
+`GET invite/:token` i `POST invite/register` tornen a comprovar rol MEMBER i que no hi haja
+contrasenya: el compte pot haver canviat després de crear l'enllaç (401).
+
+El botó **"Crea enllaç d'invitació"** només es desactiva per a comptes TECHNICAL/ADMIN: repetir la crida regenera el
 token (i és l'única manera de "reenviar" un enllaç caducat). Un cop el compte és actiu, el
 botó desapareix i es mostra només l'indicador "Compte actiu": per a un compte que ja existeix
 l'única via de recuperació és el correu (§8), perquè l'acció equivalent generada pel tècnic
