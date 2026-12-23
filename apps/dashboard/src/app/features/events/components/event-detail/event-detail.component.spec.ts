@@ -568,6 +568,14 @@ describe('EventDetailComponent — tabbed sections', () => {
     });
   });
 
+  it('links «Estadístiques» to the event view of the statistics', async () => {
+    const fixture = await setup();
+    const link = fixture.nativeElement.querySelector('[data-testid="event-statistics"] a') as HTMLAnchorElement;
+    expect(link).toBeTruthy();
+    expect(link.textContent).toContain('Estadístiques');
+    expect(link.getAttribute('href')).toBe(`/statistics/events/${EVENT_ID}`);
+  });
+
   describe('Imprimeix', () => {
     const original = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
     const blob = new Blob(['%PDF-'], { type: 'application/pdf' });

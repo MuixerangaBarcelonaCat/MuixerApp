@@ -9,7 +9,7 @@ import {
   DestroyRef,
   HostListener,
 } from '@angular/core';
-import { NgClass } from '@angular/common';
+import { NgClass, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
 import { CardComponent } from '@muixer/ui';
@@ -30,7 +30,7 @@ export interface RowAction<T = any> {
   selector: 'app-data-table',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgClass, RouterLink, LucideAngularModule, CardComponent],
+  imports: [NgClass, NgTemplateOutlet, RouterLink, LucideAngularModule, CardComponent],
   host: { class: 'block' },
   templateUrl: './data-table.component.html',
 })
@@ -136,10 +136,11 @@ export class DataTableComponent<T extends object> {
   onSort(col: ColumnDef<T>): void {
     if (!col.sortField) return;
     const field = col.sortField;
+    const first = col.firstSortOrder ?? 'ASC';
     if (this.sortBy() !== field) {
-      this.sortChange.emit({ field, order: 'ASC' });
-    } else if (this.sortOrder() === 'ASC') {
-      this.sortChange.emit({ field, order: 'DESC' });
+      this.sortChange.emit({ field, order: first });
+    } else if (this.sortOrder() === first) {
+      this.sortChange.emit({ field, order: first === 'ASC' ? 'DESC' : 'ASC' });
     } else {
       this.sortChange.emit({ field, order: undefined });
     }

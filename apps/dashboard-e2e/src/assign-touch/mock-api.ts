@@ -238,6 +238,7 @@ export async function installMockApi(page: Page): Promise<MockApi> {
     autoCheckInPerformances: true,
     defaultTagId: null,
     majorityAge: 16,
+    absenceStreakThresholds: { rehearsals: 5, performances: 2 },
     rehearsalDefaults: { title: 'Assaig general', startTime: '18:45', location: 'Lleialtat Santsenca', locationUrl: null },
   };
 

@@ -134,7 +134,7 @@ describe('placementZoneLabel', () => {
   });
 
   it('labels a direction placement by its flavour', () => {
-    expect(placementZoneLabel({ zone: 'DIRECTION', positionType: 'direccio-tronc' })).toBe('Direcció tronc');
+    expect(placementZoneLabel({ zone: 'DIRECTION', positionType: 'direccio-tronc' })).toBe('Direcció figura');
     expect(placementZoneLabel({ zone: 'DIRECTION', positionType: 'direccio-xicalla' })).toBe('Direcció xicalla');
     expect(placementZoneLabel({ zone: 'DIRECTION', positionType: 'direccio-pinya' })).toBe('Direcció pinya');
   });

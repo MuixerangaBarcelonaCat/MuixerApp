@@ -1,0 +1,211 @@
+<div class="flex flex-col gap-4">
+  <div data-testid="figure-back">
+    <lib-button variant="neutral" ghost size="sm" (clicked)="back.emit()"
+      >← Totes les figures</lib-button
+    >
+  </div>
+
+  <div
+    class="flex flex-wrap items-center gap-x-4 gap-y-2"
+    data-testid="figure-filters"
+  >
+    <app-scope-pager
+      [seasons]="seasons()"
+      [value]="pagerValue()"
+      (valueChange)="setScope($event)"
+    />
+    <lib-tabs
+      [tabs]="typeTabs"
+      [activeId]="type()"
+      ariaLabel="Tipus d'event"
+      (activeIdChange)="type.set($any($event))"
+    />
+  </div>
+
+  @if (notFound()) {
+    <lib-alert variant="warning"
+      >No s'ha fet esta figura en este període.</lib-alert
+    >
+  } @else if (detail.error()) {
+    <lib-alert variant="error"
+      >No s'ha pogut carregar el detall de la figura.</lib-alert
+    >
+  } @else if (loaded(); as figure) {
+    <div class="flex flex-col gap-4" [class.opacity-60]="detail.isLoading()">
+      <lib-card>
+        <div
+          class="flex flex-wrap items-baseline gap-x-6 gap-y-1"
+          data-testid="statistics-figure-stats"
+        >
+          <h3 class="font-serif text-lg font-semibold">
+            {{ figure.templateName }}
+          </h3>
+          <div class="flex flex-wrap gap-x-5 gap-y-1">
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-lg font-bold tabular-nums">{{
+                figure.timesRehearsal
+              }}</span>
+              <span class="text-xs text-base-content/60">vegades en assaig</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-lg font-bold tabular-nums">{{
+                figure.timesPerformance
+              }}</span>
+              <span class="text-xs text-base-content/60">vegades en actuació</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-lg font-bold tabular-nums">{{
+                figure.distinctPersons
+              }}</span>
+              <span class="text-xs text-base-content/60"
+                >persones diferents</span
+              >
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-lg font-bold tabular-nums">{{
+                lastDate()
+              }}</span>
+              <span class="text-xs text-base-content/60">última vegada</span>
+            </div>
+          </div>
+        </div>
+      </lib-card>
+
+      <lib-card title="Vegades per event">
+        <p class="mb-1 text-xs text-base-content/60">
+          Cliqueu un punt per veure qui va participar eixe dia.
+        </p>
+        <app-figure-line-chart
+          [points]="linePoints()"
+          [selectedEventId]="selectedEventId()"
+          (pointSelect)="selectedEventId.set($event)"
+        />
+      </lib-card>
+
+      @if (selectedBlock(); as block) {
+        <lib-card>
+          <div data-testid="figure-date">
+            <div class="mb-3 flex flex-wrap items-center gap-2">
+              <a
+                class="link link-hover font-bold tabular-nums"
+                [routerLink]="['/statistics/events', block.eventId]"
+                >{{ block.date }}</a
+              >
+              <lib-badge size="sm" [variant]="block.type.variant">{{
+                block.type.label
+              }}</lib-badge>
+            </div>
+
+            <div class="flex flex-col gap-3">
+              @for (instance of block.instances; track instance.instanceId) {
+                <section
+                  class="rounded-box border border-base-content/10 p-3"
+                  data-testid="figure-instance"
+                >
+                  <div class="mb-2 flex items-center justify-between gap-2">
+                    <h4 class="text-sm font-bold">
+                      {{ instance.segmentLabel || 'Segment' }}
+                    </h4>
+                    <span data-testid="figure-view">
+                      <lib-button
+                        variant="primary"
+                        outline
+                        size="xs"
+                        [ariaLabel]="instance.ariaLabel"
+                        (clicked)="
+                          openPreview(
+                            block.eventId,
+                            instance.segmentId,
+                            instance.instanceId
+                          )
+                        "
+                        >Veure la figura</lib-button
+                      >
+                    </span>
+                  </div>
+
+                  <div class="flex flex-col gap-2.5">
+                    @for (group of instance.groups; track group.id) {
+                      <div
+                        data-testid="figure-group"
+                        [attr.data-group]="group.id"
+                      >
+                        <div
+                          class="mb-1 text-xs font-bold uppercase tracking-wide text-base-content/60"
+                        >
+                          {{ group.label }}
+                        </div>
+                        <dl class="flex flex-col gap-1">
+                          @for (floor of group.floors; track floor.key) {
+                            <div
+                              class="flex flex-wrap items-baseline gap-x-2 gap-y-1"
+                            >
+                              <dt
+                                class="flex w-20 shrink-0 items-center gap-1.5 text-xs font-medium"
+                              >
+                                @if (floor.color) {
+                                  <span
+                                    class="size-2.5 shrink-0 rounded-sm"
+                                    data-testid="figure-direction-swatch"
+                                    aria-hidden="true"
+                                    [style.background]="floor.color"
+                                  ></span>
+                                }
+                                {{ floor.label }}
+                              </dt>
+                              <dd class="flex flex-1 flex-wrap gap-1">
+                                @for (
+                                  person of floor.persons;
+                                  track person.personId
+                                ) {
+                                  @if (person.isActive) {
+                                    <span
+                                      class="rounded-full bg-base-200 px-2 py-0.5 text-xs"
+                                      >{{ person.alias }}</span
+                                    >
+                                  } @else {
+                                    <span
+                                      class="rounded-full bg-base-200 px-2 py-0.5 text-xs text-base-content/70"
+                                      data-testid="figure-person-inactive"
+                                      >{{ person.alias }} · inactiva</span
+                                    >
+                                  }
+                                }
+                              </dd>
+                            </div>
+                          }
+                        </dl>
+                      </div>
+                    }
+                  </div>
+                </section>
+              }
+            </div>
+          </div>
+        </lib-card>
+      }
+    </div>
+  } @else {
+    <div
+      class="flex justify-center py-8"
+      role="status"
+      aria-label="S'està carregant el detall de la figura"
+    >
+      <span class="loading loading-spinner loading-md"></span>
+    </div>
+  }
+</div>
+
+@if (preview(); as target) {
+  @if (loaded(); as loadedFigure) {
+    <app-figure-preview-modal
+      [open]="true"
+      [eventId]="target.eventId"
+      [templateId]="templateId()"
+      [templateName]="loadedFigure.templateName"
+      [segmentId]="target.segmentId"
+      [instanceId]="target.instanceId"
+      (closed)="preview.set(null)"
+    />
+  }
+}

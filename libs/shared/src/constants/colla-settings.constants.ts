@@ -1,4 +1,5 @@
 import { CollaSettings } from '../interfaces/colla-settings.interface';
+import { DEFAULT_STREAK_THRESHOLDS } from '../utils/statistics/absence-streak.util';
 
 /**
  * The values used until the stored settings are read, and when they can't be (tests, an API
@@ -16,5 +17,6 @@ export const DEFAULT_COLLA_SETTINGS: CollaSettings = {
   autoCheckInPerformances: true,
   defaultTagId: null,
   majorityAge: 16,
+  absenceStreakThresholds: { ...DEFAULT_STREAK_THRESHOLDS },
   rehearsalDefaults: { title: 'Assaig general', startTime: '18:45', location: 'Lleialtat Santsenca', locationUrl: null },
 };

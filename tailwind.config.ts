@@ -4,6 +4,7 @@ import { THEME_NAMES } from './libs/ui/src/lib/tokens/theme-names';
 import { SHADOW } from './libs/ui/src/lib/tokens/shadow';
 import { DURATION, EASE } from './libs/ui/src/lib/tokens/motion';
 import { Z_INDEX } from './libs/ui/src/lib/tokens/z-index';
+import { GENDER_TONES } from './libs/ui/src/lib/tokens/display-modes';
 import { FONT_FAMILY } from './libs/ui/src/lib/tokens/typography';
 
 // Placeholder colla identity — shirt color + sash spec are genuinely per-colla configuration
@@ -11,7 +12,7 @@ import { FONT_FAMILY } from './libs/ui/src/lib/tokens/typography';
 // with a representative real-hue sash until that exists — purple, deliberately distinct from
 // the fixed error color (red) so the two are visually distinguishable in an actual render,
 // even though sash and accent are independent regardless of which hues they happen to share.
-const barcelona = generateCollaTheme('#00D2FF', { kind: 'primary'});
+const barcelona = generateCollaTheme('#00D2FF', { kind: 'primary' });
 
 export default {
   content: [
@@ -21,6 +22,12 @@ export default {
   ],
   theme: {
     extend: {
+      // Gender hues of the statistics charts (violet women, grey others; men use the semantic info blue),
+      // so genders never share a colour with assajos/actuacions or adults/xicalla.
+      colors: {
+        'gender-female': GENDER_TONES.female.pencil,
+        'gender-other': GENDER_TONES.other.pencil,
+      },
       fontFamily: {
         sans: [...FONT_FAMILY.sans],
         serif: [...FONT_FAMILY.serif],
@@ -72,7 +79,10 @@ export default {
   daisyui: {
     // Light first: it becomes the bare :root theme, dark the prefers-color-scheme fallback — so
     // with no data-theme on <html> (the "system" preference) the OS setting picks.
-    themes: [{ [THEME_NAMES.light]: barcelona.light }, { [THEME_NAMES.dark]: barcelona.dark }],
+    themes: [
+      { [THEME_NAMES.light]: barcelona.light },
+      { [THEME_NAMES.dark]: barcelona.dark },
+    ],
     darkTheme: THEME_NAMES.dark,
     base: true,
     styled: true,

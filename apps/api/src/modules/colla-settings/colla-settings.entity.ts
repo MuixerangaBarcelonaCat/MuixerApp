@@ -51,6 +51,14 @@ export class CollaSettingsEntity {
   @Column({ type: 'int' })
   majorityAge: number;
 
+  /** Possible drop-out: this many rehearsals in a row without coming. */
+  @Column({ type: 'int', default: 5 })
+  absenceStreakRehearsals: number;
+
+  /** Possible drop-out: this many performances in a row without coming. */
+  @Column({ type: 'int', default: 2 })
+  absenceStreakPerformances: number;
+
   @Column({ type: 'varchar', length: 200 })
   rehearsalDefaultTitle: string;
 

@@ -61,3 +61,5 @@ export * from './interfaces/shirt-candidate.interface';
 export * from './utils/person-deletion.util';
 export * from './interfaces/colla-settings.interface';
 export * from './utils/event-phase.util';
+export * from './interfaces/statistics';
+export * from './utils/statistics';

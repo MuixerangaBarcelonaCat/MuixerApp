@@ -1,3 +1,6 @@
+import type { TemplateRef } from '@angular/core';
+import type { SortOrder } from './sort.model';
+
 export type ColumnType = 'text' | 'badge' | 'pills' | 'colorBadges' | 'date' | 'number' | 'actions' | 'custom';
 
 export interface ColumnPill {
@@ -22,12 +25,16 @@ export interface ColumnDef<T = any> {
   label: string;
   defaultVisible: boolean;
   sortField?: string;
+  /** Order of the first header click (default 'ASC'); the next click flips it, the third clears it. */
+  firstSortOrder?: SortOrder;
   type?: ColumnType;
   /**
    * Marks this column as the card title in the responsive card layout (`< lg`).
    * If no column is flagged, the first visible column is used as the title.
    */
   primary?: boolean;
+  /** Custom cell content when `type === 'custom'`; rendered in table and card mode with the row as `$implicit`. */
+  cellTemplate?: TemplateRef<{ $implicit: T }>;
   /** Optional transform: extract display value from item */
   value?: (item: T) => string | number | null | undefined;
   /** Optional badge class when type === 'badge' */

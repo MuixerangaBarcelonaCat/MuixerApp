@@ -97,6 +97,7 @@ Botons:
 
 - «Sincronitza»: només apareix en els events de l'app antiga, i **només el pot fer servir un administrador**. Porta l'assistència d'este event des de l'app antiga. Per a la resta, el botó està gris.
 - «Confirmació»: només en assajos. Vegeu «Confirmació d'arribada», més avall.
+- «Estadístiques»: obri les estadístiques de l'event: assistents (comparats amb la mitjana dels events anteriors), figures treballades i primeres vegades. Vegeu [Estadístiques](22-estadistiques.md).
 - «Imprimeix»: fa un PDF amb la capçalera, les «Notes» i els segments numerats, amb les figures, les direccions i els pisos del tronc. S'obri en una pestanya nova. En els mòbils que no poden mostrar PDF, es descarrega. Si falla, ix «No s'ha pogut generar el PDF. Torneu a provar-ho més tard.».
 - «Edita» i «Elimina»: vegeu més amunt.
 

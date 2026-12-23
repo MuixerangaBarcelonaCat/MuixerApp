@@ -51,6 +51,11 @@ export const appRoutes: Route[] = [
           import('./features/pinyes/pinyes.routes').then((m) => m.pinyesRoutes),
       },
       {
+        path: 'statistics',
+        loadChildren: () =>
+          import('./features/statistics/statistics.routes').then((m) => m.statisticsRoutes),
+      },
+      {
         path: 'config',
         loadChildren: () =>
           import('./features/config/config.routes').then((m) => m.configRoutes),

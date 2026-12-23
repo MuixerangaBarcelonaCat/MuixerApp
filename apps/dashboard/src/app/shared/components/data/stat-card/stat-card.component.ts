@@ -7,7 +7,8 @@ import { CardComponent } from '@muixer/ui';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LucideAngularModule, CardComponent],
-  host: { class: 'block' },
+  // lib-card is display: contents; a grid host stretches the card to the row height.
+  host: { class: 'grid' },
   template: `
     <lib-card>
       <div class="flex items-center gap-3">

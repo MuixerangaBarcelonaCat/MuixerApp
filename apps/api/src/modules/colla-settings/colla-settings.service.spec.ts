@@ -145,6 +145,20 @@ describe('CollaSettingsService', () => {
       });
     });
 
+    it('audits a changed absence streak threshold', async () => {
+      await service.update({ absenceStreakThresholds: { rehearsals: 8, performances: 2 } }, actor);
+
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: {
+            changes: {
+              absenceStreakThresholds: { from: { rehearsals: 5, performances: 2 }, to: { rehearsals: 8, performances: 2 } },
+            },
+          },
+        }),
+      );
+    });
+
     it('neither saves nor audits when nothing changes', async () => {
       const result = await service.update({ majorityAge: DEFAULT_COLLA_SETTINGS.majorityAge }, actor);
 

@@ -177,6 +177,27 @@ describe('CollaSettingsComponent', () => {
     expect(el().textContent).toContain("Ha de ser més gran que l'avís");
   });
 
+  it('sends the absence streak thresholds', async () => {
+    await setup();
+    const inputs = () =>
+      Array.from(el().querySelectorAll('[formGroupName="absenceStreakThresholds"] input')) as HTMLInputElement[];
+    expect(inputs()).toHaveLength(2);
+    expect(el().textContent).toContain('Assajos seguits sense venir');
+    expect(el().textContent).toContain('Actuacions seguides sense venir');
+
+    const [rehearsals, performances] = inputs();
+    rehearsals.value = '8';
+    rehearsals.dispatchEvent(new Event('input'));
+    performances.value = '3';
+    performances.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    saveButton().click();
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ absenceStreakThresholds: { rehearsals: 8, performances: 3 } }),
+    );
+  });
+
   it('refuses an empty colla name', async () => {
     await setup();
     edit({ collaName: '   ' });

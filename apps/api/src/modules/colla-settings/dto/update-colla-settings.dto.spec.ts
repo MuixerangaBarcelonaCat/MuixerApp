@@ -26,6 +26,24 @@ describe('UpdateCollaSettingsDto', () => {
     expect(await errorsFor({ ...DEFAULT_COLLA_SETTINGS, defaultTagId: '3f2b6a1e-8c4d-4e5f-9a0b-1c2d3e4f5a6b' })).toHaveLength(0);
   });
 
+  it('accepts absence streak thresholds of 5 and 2', async () => {
+    expect(await errorsFor({ absenceStreakThresholds: { rehearsals: 5, performances: 2 } })).toHaveLength(0);
+  });
+
+  it.each([
+    [{ absenceStreakThresholds: { rehearsals: 0, performances: 2 } }, 'absenceStreakThresholds.rehearsals'],
+    [{ absenceStreakThresholds: { rehearsals: 5, performances: 51 } }, 'absenceStreakThresholds.performances'],
+    [{ absenceStreakThresholds: { rehearsals: 5 } }, 'absenceStreakThresholds.performances'],
+  ])('refuses %j', async (body, path) => {
+    expect(await invalidPaths(body)).toContain(path);
+  });
+
+  it('explains a streak threshold out of range in Catalan', async () => {
+    const [top] = await errorsFor({ absenceStreakThresholds: { rehearsals: 0, performances: 2 } });
+    const message = Object.values(top.children?.[0].constraints ?? {}).join(' ');
+    expect(message).toMatch(/mínim/);
+  });
+
   it('accepts an empty patch', async () => {
     expect(await errorsFor({})).toHaveLength(0);
   });

@@ -127,7 +127,7 @@ graph TD
 
 <!-- BEGIN:AUTO — generat per scripts/generate-doc-map.mjs, no editar a mà -->
 
-> Generat el 2026-11-23 amb `pnpm run docs:map`.
+> Generat el 2026-12-17 amb `pnpm run docs:map`.
 
 ### Mòduls de l'API (`apps/api/src/modules`)
 
@@ -135,7 +135,7 @@ graph TD
 |---------|--------:|-------:|------|
 | [`audit`](../apps/api/src/modules/audit) | 3 | 99 | [[GDPR_COMPLIANCE]] |
 | [`auth`](../apps/api/src/modules/auth) | 27 | 1492 | [[AUTH_FLOW]] · [[SSE_AUTH]] |
-| [`colla-settings`](../apps/api/src/modules/colla-settings) | 7 | 476 | — |
+| [`colla-settings`](../apps/api/src/modules/colla-settings) | 7 | 507 | — |
 | [`composition`](../apps/api/src/modules/composition) | 8 | 658 | [[PINYES_MODULE]] |
 | [`database`](../apps/api/src/modules/database) | 5 | 223 | [[DATA_MODEL]] |
 | [`event`](../apps/api/src/modules/event) | 13 | 1337 | [[DATA_MODEL]] |
@@ -144,18 +144,19 @@ graph TD
 | [`figure`](../apps/api/src/modules/figure) | 13 | 1515 | [[PINYES_MODULE]] · [[DATA_MODEL]] |
 | [`legal`](../apps/api/src/modules/legal) | 5 | 222 | [[GDPR_COMPLIANCE]] |
 | [`mail`](../apps/api/src/modules/mail) | 6 | 146 | — |
-| [`me`](../apps/api/src/modules/me) | 8 | 996 | — |
+| [`me`](../apps/api/src/modules/me) | 8 | 997 | — |
 | [`news`](../apps/api/src/modules/news) | 6 | 224 | — |
 | [`node-assignment`](../apps/api/src/modules/node-assignment) | 14 | 3653 | [[PINYES_MODULE]] |
 | [`person`](../apps/api/src/modules/person) | 13 | 1374 | [[DATA_MODEL]] |
 | [`person-delegate`](../apps/api/src/modules/person-delegate) | 7 | 528 | [[DATA_MODEL]] |
 | [`push-notification`](../apps/api/src/modules/push-notification) | 28 | 2067 | — |
 | [`season`](../apps/api/src/modules/season) | 7 | 530 | [[DATA_MODEL]] |
-| [`sync`](../apps/api/src/modules/sync) | 10 | 1866 | [[SYNC_ARCHITECTURE]] · [[API_APPSISTENCIA]] |
+| [`statistics`](../apps/api/src/modules/statistics) | 7 | 1165 | — |
+| [`sync`](../apps/api/src/modules/sync) | 10 | 1887 | [[SYNC_ARCHITECTURE]] · [[API_APPSISTENCIA]] |
 | [`tag`](../apps/api/src/modules/tag) | 8 | 330 | [[TAGS]] · [[DATA_MODEL]] |
 | [`user`](../apps/api/src/modules/user) | 13 | 1167 | [[DATA_MODEL]] |
 
-Migracions TypeORM: **84** a [`apps/api/src/migrations`](../apps/api/src/migrations).
+Migracions TypeORM: **85** a [`apps/api/src/migrations`](../apps/api/src/migrations).
 
 ### Features del dashboard (`apps/dashboard/src/app/features`)
 
@@ -163,12 +164,13 @@ Migracions TypeORM: **84** a [`apps/api/src/migrations`](../apps/api/src/migrati
 |---------|--------:|-------:|------|
 | [`auth`](../apps/dashboard/src/app/features/auth) | 3 | 185 | [[AUTH_FLOW]] · [[SSE_AUTH]] |
 | [`communication`](../apps/dashboard/src/app/features/communication) | 13 | 1282 | — |
-| [`config`](../apps/dashboard/src/app/features/config) | 25 | 3385 | [[DASHBOARD_UI]] |
+| [`config`](../apps/dashboard/src/app/features/config) | 25 | 3390 | [[DASHBOARD_UI]] |
 | [`design-system`](../apps/dashboard/src/app/features/design-system) | 6 | 386 | — |
-| [`events`](../apps/dashboard/src/app/features/events) | 21 | 4275 | [[DASHBOARD_UI]] |
+| [`events`](../apps/dashboard/src/app/features/events) | 21 | 4286 | [[DASHBOARD_UI]] |
 | [`home`](../apps/dashboard/src/app/features/home) | 2 | 114 | [[DASHBOARD_UI]] |
 | [`persons`](../apps/dashboard/src/app/features/persons) | 10 | 1880 | [[DASHBOARD_UI]] |
-| [`pinyes`](../apps/dashboard/src/app/features/pinyes) | 59 | 11928 | [[PINYES_MODULE]] · [[DASHBOARD_UI]] |
+| [`pinyes`](../apps/dashboard/src/app/features/pinyes) | 60 | 11966 | [[PINYES_MODULE]] · [[DASHBOARD_UI]] |
+| [`statistics`](../apps/dashboard/src/app/features/statistics) | 20 | 2875 | — |
 | [`sync`](../apps/dashboard/src/app/features/sync) | 2 | 68 | [[SYNC_ARCHITECTURE]] · [[API_APPSISTENCIA]] |
 
 ### Features de la PWA (`apps/pwa/src/app/features`)
@@ -177,19 +179,19 @@ Migracions TypeORM: **84** a [`apps/api/src/migrations`](../apps/api/src/migrati
 |---------|--------:|-------:|------|
 | [`auth`](../apps/pwa/src/app/features/auth) | 4 | 325 | [[AUTH_FLOW]] · [[SSE_AUTH]] |
 | [`dependents`](../apps/pwa/src/app/features/dependents) | 1 | 105 | [[PWA_UI]] |
-| [`events`](../apps/pwa/src/app/features/events) | 12 | 1755 | [[PWA_UI]] |
+| [`events`](../apps/pwa/src/app/features/events) | 12 | 1757 | [[PWA_UI]] |
 | [`home`](../apps/pwa/src/app/features/home) | 2 | 156 | [[PWA_UI]] |
 | [`news`](../apps/pwa/src/app/features/news) | 2 | 74 | [[PWA_UI]] |
-| [`profile`](../apps/pwa/src/app/features/profile) | 5 | 445 | [[PWA_UI]] |
+| [`profile`](../apps/pwa/src/app/features/profile) | 5 | 446 | [[PWA_UI]] |
 
 ### Codi compartit (`libs/shared/src`)
 
 | Element | Fitxers | Línies | Docs |
 |---------|--------:|-------:|------|
-| [`constants`](../libs/shared/src/constants) | 6 | 283 | — |
+| [`constants`](../libs/shared/src/constants) | 7 | 291 | — |
 | [`enums`](../libs/shared/src/enums) | 25 | 240 | — |
-| [`interfaces`](../libs/shared/src/interfaces) | 28 | 1080 | — |
-| [`utils`](../libs/shared/src/utils) | 16 | 985 | — |
+| [`interfaces`](../libs/shared/src/interfaces) | 31 | 1512 | — |
+| [`utils`](../libs/shared/src/utils) | 26 | 2328 | — |
 
 ### Fitxers més grans (candidats a dividir)
 
