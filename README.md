@@ -198,6 +198,16 @@ pnpm run dev:up      # logs a tmp/dev-logs/
 pnpm run dev:down    # atura API, dashboard i PWA (PostgreSQL continua en marxa)
 ```
 
+**Veure els logs:** les apps corren en segon pla i cadascuna escriu al seu fitxer de `tmp/dev-logs/`:
+
+```bash
+tail -f tmp/dev-logs/*.log      # totes les apps alhora
+tail -f tmp/dev-logs/api.log    # només una: api.log, dashboard.log o pwa.log
+pnpm run docker:logs            # PostgreSQL
+```
+
+`Ctrl+C` tanca la visualització sense aturar cap servei. Cada fitxer se sobreescriu quan `dev:up` torna a arrencar l'app.
+
 La primera vegada, crea també l'usuari del pas 5.
 
 ### Scripts `pnpm` per desenvolupament
