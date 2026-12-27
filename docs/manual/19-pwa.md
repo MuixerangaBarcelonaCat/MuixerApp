@@ -186,7 +186,7 @@ A la pantalla «Configuració» hi ha:
   - «Notificacions bloquejades»: les ha bloquejades al navegador. Ha de tornar a permetre-les a la configuració del navegador.
   - «No disponibles en aquest dispositiu»: el navegador no admet notificacions. A l'iPhone, normalment cal afegir abans l'app a la pantalla d'inici.
 - **«Sobre l'app»:** amb «Contacte», «Política de privacitat» i, al final, la versió de l'app (per exemple, «Versió v0.0.41»).
-- **«Tancar sessió».**
+- **«Tancar sessió».** Eixe mòbil deixa de rebre les notificacions del compte. Quan algú torna a iniciar la sessió, i el navegador ja les té permeses, es tornen a activar per a eixe compte.
 
 ![Configuració amb la fila de notificacions ressaltada](img/19-pwa-configuracio.png)
 

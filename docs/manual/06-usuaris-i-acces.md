@@ -79,7 +79,7 @@ Feu clic al botó «…» de la dreta de la fila («Accions»):
 
 - «Editar»: canvia el correu o la persona vinculada. El rol no es canvia ací.
 - «Assignar rol» (només administradors): trieu «Membre», «Tècnica» o «Administrador» i feu clic a «Confirma». Així es fa tècnica una persona que ja tenia compte de membre.
-- «Desactivar»: després de confirmar amb «Desactiva», la persona perd l'accés **al moment**, també en les sessions que tenia obertes. «Activar» i «Activa» li'l tornen.
+- «Desactivar»: després de confirmar amb «Desactiva», la persona perd l'accés **al moment**, també en les sessions que tenia obertes, i deixa de rebre notificacions. «Activar» i «Activa» li'l tornen.
 
 ![Assignar rol](img/06-assignar-rol.png)
 
@@ -103,7 +103,7 @@ Podeu cercar per àlies, nom o correu i ordenar per qualsevol columna, excepte �
 Feu clic en una fila per a obrir una finestra amb dos apartats:
 
 - **Sessions obertes.** Cada fila és un navegador o una app on el compte ha iniciat sessió: mostra si és «Dashboard» o «App», el navegador i el sistema, l'«Inici» i el «Darrer ús». «Fes expirar» tanca eixa sessió; «Fes expirar totes» les tanca totes. La persona haurà de tornar a entrar amb la contrasenya. La sessió es tanca del tot en un màxim de 15 minuts.
-- **Notificacions.** Cada fila és un dispositiu que rep notificacions. «Envia una prova» li envia una notificació de prova i «Elimina» el dona de baixa i ja no es torna a activar sol; el membre el pot tornar a activar des de la seua app.
+- **Notificacions.** Cada fila és un dispositiu que rep notificacions. «Envia una prova» li envia una notificació de prova i «Elimina» el dona de baixa i no es torna a activar només per obrir l'app; el membre el pot tornar a activar des de la seua app, i també es reactiva si tanca la sessió i torna a entrar.
 
 ![Finestra de dispositius d'un compte amb les sessions obertes](img/06-usuari-dispositius-detall.png)
 

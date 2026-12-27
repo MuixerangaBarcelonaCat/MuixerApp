@@ -79,14 +79,16 @@ describe('NotificationScheduleCronService (integration)', () => {
       createdByUserId: null,
     });
 
-  /** Persists a WEEKLY schedule as if it had been created before today, which is the normal case:
-   *  a schedule created after its own send time deliberately waits for next week (see the test
-   *  covering that), so every other weekly case has to be backdated to exercise the sweep. */
-  const saveWeekly = async (...args: Parameters<typeof makeWeekly>) => {
-    const schedule = await scheduleRepo.save(makeWeekly(...args));
-    await scheduleRepo.update(schedule.id, { createdAt: new Date(Date.now() - 7 * 24 * 3_600_000) });
+  /** Persists a schedule as if it had been saved a week ago, which is the normal case: a send time
+   *  already past when the rule is saved is deliberately skipped (see the tests covering that). */
+  const saveBackdated = async (input: NotificationSchedule) => {
+    const schedule = await scheduleRepo.save(input);
+    const weekAgo = new Date(Date.now() - 7 * 24 * 3_600_000);
+    await scheduleRepo.update(schedule.id, { createdAt: weekAgo, updatedAt: weekAgo });
     return schedule;
   };
+
+  const saveWeekly = (...args: Parameters<typeof makeWeekly>) => saveBackdated(makeWeekly(...args));
 
   const makeBeforeEvent = (
     title: string,
@@ -285,7 +287,7 @@ describe('NotificationScheduleCronService (integration)', () => {
     it('dispatches for a matching event whose DAYS-offset fire instant has passed, and leaves the schedule active', async () => {
       const eventDate = addDaysToDateOnly(getLocalToday(), 3);
       const event = await eventRepo.save(makeEvent(EventType.ACTUACIO, eventDate));
-      const schedule = await scheduleRepo.save(
+      const schedule = await saveBackdated(
         makeBeforeEvent('Before', { eventType: EventType.ACTUACIO, offsetUnit: BeforeEventOffsetUnit.DAYS, offsetValue: 3, timeOfDay: '00:00' }),
       );
 
@@ -300,7 +302,7 @@ describe('NotificationScheduleCronService (integration)', () => {
     it('does not dispatch when the DAYS-offset fire time has not come yet today', async () => {
       const eventDate = addDaysToDateOnly(getLocalToday(), 3);
       await eventRepo.save(makeEvent(EventType.ACTUACIO, eventDate));
-      await scheduleRepo.save(
+      await saveBackdated(
         makeBeforeEvent('Before', { eventType: EventType.ACTUACIO, offsetUnit: BeforeEventOffsetUnit.DAYS, offsetValue: 3, timeOfDay: '23:59' }),
       );
 
@@ -312,7 +314,7 @@ describe('NotificationScheduleCronService (integration)', () => {
     it('does not dispatch for an event of a different eventType', async () => {
       const eventDate = addDaysToDateOnly(getLocalToday(), 3);
       await eventRepo.save(makeEvent(EventType.ASSAIG, eventDate));
-      await scheduleRepo.save(
+      await saveBackdated(
         makeBeforeEvent('Before', { eventType: EventType.ACTUACIO, offsetUnit: BeforeEventOffsetUnit.DAYS, offsetValue: 3, timeOfDay: '00:00' }),
       );
 
@@ -323,7 +325,7 @@ describe('NotificationScheduleCronService (integration)', () => {
 
     it('does not dispatch for an HOURS-offset schedule when the event has no startTime', async () => {
       await eventRepo.save(makeEvent(EventType.ACTUACIO, getLocalToday(), null));
-      await scheduleRepo.save(
+      await saveBackdated(
         makeBeforeEvent('Before', { eventType: EventType.ACTUACIO, offsetUnit: BeforeEventOffsetUnit.HOURS, offsetValue: 1 }),
       );
 
@@ -336,7 +338,7 @@ describe('NotificationScheduleCronService (integration)', () => {
       // Tomorrow at 00:30 minus a 24h offset is today at 00:30 — past for this test run, while the
       // event itself is still ahead.
       const event = await eventRepo.save(makeEvent(EventType.ACTUACIO, addDaysToDateOnly(getLocalToday(), 1), '00:30'));
-      await scheduleRepo.save(
+      await saveBackdated(
         makeBeforeEvent('Before', { eventType: EventType.ACTUACIO, offsetUnit: BeforeEventOffsetUnit.HOURS, offsetValue: 24 }),
       );
 
@@ -349,7 +351,7 @@ describe('NotificationScheduleCronService (integration)', () => {
     it('does not dispatch for an HOURS-offset schedule before the offset has elapsed', async () => {
       const tomorrow = addDaysToDateOnly(getLocalToday(), 1);
       await eventRepo.save(makeEvent(EventType.ACTUACIO, tomorrow, '12:00'));
-      await scheduleRepo.save(
+      await saveBackdated(
         makeBeforeEvent('Before', { eventType: EventType.ACTUACIO, offsetUnit: BeforeEventOffsetUnit.HOURS, offsetValue: 1 }),
       );
 
@@ -362,8 +364,19 @@ describe('NotificationScheduleCronService (integration)', () => {
       // Today at 00:30, so both the event start and the fire instant are behind us: the reminder
       // is late and must be dropped rather than sent after the event began.
       await eventRepo.save(makeEvent(EventType.ACTUACIO, getLocalToday(), '00:30'));
-      await scheduleRepo.save(
+      await saveBackdated(
         makeBeforeEvent('Before', { eventType: EventType.ACTUACIO, offsetUnit: BeforeEventOffsetUnit.HOURS, offsetValue: 1 }),
+      );
+
+      await cronService.processDueBeforeEventSchedules();
+
+      expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    it('does not dispatch a reminder already past when the schedule was saved', async () => {
+      await eventRepo.save(makeEvent(EventType.ACTUACIO, addDaysToDateOnly(getLocalToday(), 3)));
+      await scheduleRepo.save(
+        makeBeforeEvent('Before', { eventType: EventType.ACTUACIO, offsetUnit: BeforeEventOffsetUnit.DAYS, offsetValue: 3, timeOfDay: '00:00' }),
       );
 
       await cronService.processDueBeforeEventSchedules();
@@ -374,7 +387,7 @@ describe('NotificationScheduleCronService (integration)', () => {
     it('skips an (schedule, event) pair already dispatched', async () => {
       const eventDate = addDaysToDateOnly(getLocalToday(), 3);
       const event = await eventRepo.save(makeEvent(EventType.ACTUACIO, eventDate));
-      const schedule = await scheduleRepo.save(
+      const schedule = await saveBackdated(
         makeBeforeEvent('Before', { eventType: EventType.ACTUACIO, offsetUnit: BeforeEventOffsetUnit.DAYS, offsetValue: 3, timeOfDay: '00:00' }),
       );
       await logRepo.save(
@@ -399,7 +412,7 @@ describe('NotificationScheduleCronService (integration)', () => {
       it('skips when today is before startDate', async () => {
         const eventDate = addDaysToDateOnly(getLocalToday(), 3);
         await eventRepo.save(makeEvent(EventType.ACTUACIO, eventDate));
-        await scheduleRepo.save(
+        await saveBackdated(
           makeBeforeEvent('Before', {
             eventType: EventType.ACTUACIO,
             offsetUnit: BeforeEventOffsetUnit.DAYS,
@@ -417,7 +430,7 @@ describe('NotificationScheduleCronService (integration)', () => {
       it('skips when today is after endDate', async () => {
         const eventDate = addDaysToDateOnly(getLocalToday(), 3);
         await eventRepo.save(makeEvent(EventType.ACTUACIO, eventDate));
-        await scheduleRepo.save(
+        await saveBackdated(
           makeBeforeEvent('Before', {
             eventType: EventType.ACTUACIO,
             offsetUnit: BeforeEventOffsetUnit.DAYS,

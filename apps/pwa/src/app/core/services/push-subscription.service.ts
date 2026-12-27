@@ -84,22 +84,36 @@ export class PushSubscriptionService {
   async unsubscribe(): Promise<void> {
     this.setItem(PUSH_OPTED_OUT_KEY, 'true');
     const registration = await navigator.serviceWorker.ready;
-    const existing = await registration.pushManager.getSubscription();
-    if (!existing) {
-      this._isSubscribed.set(false);
-      this._deviceCount.set(0);
-      return;
-    }
+    await this.dropDevice(await registration.pushManager.getSubscription());
+  }
 
-    const endpoint = existing.endpoint;
-    await existing.unsubscribe();
-
+  /**
+   * Called on logout, while the session is still valid, so the next person on a shared device
+   * doesn't get this account's pushes. Not an opt-out: the next sign-in re-subscribes on its own.
+   * Never rejects — logout must always go through.
+   */
+  async releaseDevice(): Promise<void> {
     try {
-      await firstValueFrom(
-        this.http.delete('/api/me/push-subscriptions', { body: { endpoint } }),
-      );
+      // getRegistration, not `ready`: `ready` never settles when no worker is registered.
+      const registration = await navigator.serviceWorker.getRegistration();
+      await this.dropDevice(await registration?.pushManager.getSubscription());
     } catch {
-      // Already unsubscribed client-side; backend will deactivate eventually.
+      // Nothing to do: the API deactivates a dead endpoint on the next send (410).
+    }
+  }
+
+  private async dropDevice(existing: PushSubscription | null | undefined): Promise<void> {
+    if (existing) {
+      const endpoint = existing.endpoint;
+      await existing.unsubscribe();
+
+      try {
+        await firstValueFrom(
+          this.http.delete('/api/me/push-subscriptions', { body: { endpoint } }),
+        );
+      } catch {
+        // Already unsubscribed client-side; backend will deactivate eventually.
+      }
     }
 
     this._isSubscribed.set(false);

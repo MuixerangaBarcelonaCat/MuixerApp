@@ -149,6 +149,62 @@ describe('AuthService', () => {
     expect(service.isAuthenticated()).toBe(false);
   });
 
+  describe('logout() on a device with push notifications', () => {
+    const endpoint = 'https://fcm.googleapis.com/push/test';
+    let unsubscribe: ReturnType<typeof vi.fn>;
+
+    const stubDevice = (getRegistration: () => Promise<unknown>) => {
+      vi.stubGlobal('PushManager', {});
+      Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration } });
+    };
+
+    beforeEach(() => {
+      unsubscribe = vi.fn().mockResolvedValue(true);
+      stubDevice(async () => ({
+        pushManager: { getSubscription: async () => ({ endpoint, unsubscribe }) },
+      }));
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    });
+
+    const next = (url: string) => vi.waitFor(() => httpTesting.expectOne(url));
+
+    it('drops this device before closing the session, without opting out', async () => {
+      service.logout().subscribe();
+
+      const removal = await next('/api/me/push-subscriptions');
+      expect(removal.request.method).toBe('DELETE');
+      expect(removal.request.body).toEqual({ endpoint });
+      expect(unsubscribe).toHaveBeenCalled();
+      httpTesting.expectNone('/api/auth/logout');
+      removal.flush(null);
+
+      (await next('/api/auth/logout')).flush(null);
+      // An opt-out would stop the next sign-in from re-subscribing on its own.
+      expect(localStorage.getItem('muixer_push_opted_out')).toBeNull();
+    });
+
+    it('still logs out when the API cannot remove the device', async () => {
+      let done = false;
+      service.logout().subscribe(() => (done = true));
+
+      (await next('/api/me/push-subscriptions')).error(new ProgressEvent('error'));
+      (await next('/api/auth/logout')).flush(null);
+
+      expect(done).toBe(true);
+    });
+
+    it('still logs out when no service worker is registered', async () => {
+      stubDevice(async () => undefined);
+      service.logout().subscribe();
+
+      (await next('/api/auth/logout')).flush(null);
+    });
+  });
+
   it('hasLinkedPerson() returns false when person is null', () => {
     service
       .login({ email: 'a@b.cat', password: 'pass' })
