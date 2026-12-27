@@ -525,6 +525,17 @@ describe('NotificationScheduleCronService', () => {
     });
 
     describe('active window (startDate/endDate)', () => {
+      it('skips a reminder whose send time fell before startDate', async () => {
+        // Window opens today; the reminder was due the day before it did.
+        qb.getMany.mockResolvedValue([makeSchedule({ ...daysRule, startDate: '2026-06-01' })]);
+        eventRepo.find.mockResolvedValue([{ id: 'evt-1', date: new Date('2026-06-03'), startTime: null }]);
+        mockZonedTimeToUtc.mockReturnValue(new Date('2026-05-31T10:00:00Z'));
+
+        await cronService.processDueBeforeEventSchedules();
+
+        expect(scheduleService.processSchedule).not.toHaveBeenCalled();
+      });
+
       it('skips when today is before startDate', async () => {
         qb.getMany.mockResolvedValue([makeSchedule({ ...daysRule, startDate: '2099-01-01' })]);
 

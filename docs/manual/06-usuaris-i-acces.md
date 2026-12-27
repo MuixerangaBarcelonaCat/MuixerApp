@@ -91,7 +91,7 @@ A la capçalera d'«Usuaris», feu clic a «Dispositius i sessions». També hi 
 - «App instal·lada»: «Sí» si el compte ha obert l'app instal·lada (icona a la pantalla d'inici) en els últims 30 dies; «Fa temps» (amb la data de l'última vegada) si fa més de 30 dies que no l'obri, probablement perquè l'ha desinstal·lada o ja no l'usa; «No» si només l'ha usada des del navegador o encara no l'ha oberta des de l'última actualització.
 - «Notificacions»: «Activades» si almenys un dispositiu del compte rep notificacions, «Desactivades» si no en rep cap.
 - «Sessions»: quantes sessions obertes té el compte.
-- «Dispositius»: quants dispositius reben notificacions.
+- «Dispositius»: quants dispositius reben notificacions. Un compte desactivat no en té cap, ni es mostren a la finestra.
 - «Darrer accés»: l'última vegada que va entrar o que la sessió es va renovar. Si fa més d'un mes que no entra, apareix «—».
 - «Darrera notificació»: l'última notificació que va rebre algun dels seus dispositius.
 - «Invitació»: «Pendent fins al dd/MM» si té un enllaç d'invitació que encara funciona, «Caducada» si l'enllaç ja no funciona, o buit si no en té cap.

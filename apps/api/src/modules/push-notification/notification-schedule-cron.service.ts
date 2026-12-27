@@ -18,7 +18,7 @@ import {
   formatDateOnly,
   zonedTimeToUtc,
 } from '../../common/utils/date.util';
-import { computeBeforeEventFireInstant, hasEventStarted } from './notification-schedule-rules.util';
+import { computeBeforeEventFireInstant, hasEventStarted, withinActiveWindow } from './notification-schedule-rules.util';
 import { NotificationSchedule } from './entities/notification-schedule.entity';
 import { NotificationLog } from './entities/notification-log.entity';
 import { Event } from '../event/event.entity';
@@ -146,6 +146,8 @@ export class NotificationScheduleCronService {
         if (!fireInstant || fireInstant > now) continue;
         if (hasEventStarted(event, now)) continue;
         if (this.savedAfter(schedule, fireInstant)) continue;
+        // A reminder due before the window opened is not owed on `startDate` either.
+        if (!withinActiveWindow(formatDateOnly(fireInstant), rule)) continue;
         due.push({ schedule, eventId: event.id });
       }
     }

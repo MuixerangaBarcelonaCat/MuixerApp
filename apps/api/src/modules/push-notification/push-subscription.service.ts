@@ -85,9 +85,12 @@ export class PushSubscriptionService {
     await this.repo.update(subscription.id, { isActive: false });
   }
 
-  /** Active devices of a user for the admin devices modal. Never exposes endpoint or keys. */
+  /** Devices that can receive a push, for the admin devices modal (none if the account is deactivated). Never exposes endpoint or keys. */
   async listActiveForUser(userId: string): Promise<UserPushDevice[]> {
-    const rows = await this.repo.find({ where: { userId, isActive: true }, order: { createdAt: 'DESC' } });
+    const rows = await this.repo.find({
+      where: { userId, isActive: true, user: { isActive: true } },
+      order: { createdAt: 'DESC' },
+    });
     return rows.map((r) => ({
       id: r.id,
       userAgent: r.userAgent,
@@ -104,7 +107,7 @@ export class PushSubscriptionService {
 
   /** Sends a test push to one of the user's subscriptions. Null when it is not the user's (or inactive). */
   async sendTest(userId: string, id: string): Promise<{ success: boolean; gone: boolean } | null> {
-    const sub = await this.repo.findOne({ where: { id, userId, isActive: true } });
+    const sub = await this.repo.findOne({ where: { id, userId, isActive: true, user: { isActive: true } } });
     if (!sub) return null;
     const result = await this.sender.send(sub as unknown as PushSubscriptionData, {
       title: 'Notificació de prova',

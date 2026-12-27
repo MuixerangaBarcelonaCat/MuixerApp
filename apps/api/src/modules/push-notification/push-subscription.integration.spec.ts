@@ -64,6 +64,18 @@ describe('PushSubscriptionService (integration)', () => {
     });
   });
 
+  describe('devices of a deactivated account', () => {
+    it('are neither listed nor sent a test push', async () => {
+      const gone = await saveMember('gone');
+      const sub = await service.register(gone.id, makeDto('gone'));
+      await db.dataSource.getRepository(User).update(gone.id, { isActive: false });
+
+      await expect(service.listActiveForUser(gone.id)).resolves.toEqual([]);
+      await expect(service.sendTest(gone.id, sub.id)).resolves.toBeNull();
+      await expect(service.getStatus(gone.id)).resolves.toEqual({ isSubscribed: true, deviceCount: 1 });
+    });
+  });
+
   describe('cleanupStale', () => {
     it.each([
       ['that had received pushes', new Date()],
