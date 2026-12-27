@@ -250,6 +250,9 @@ export class UserService {
       relations: ['user'],
     });
     if (!person) throw new BadRequestException('Person not found');
+    if (!person.isActive) {
+      throw new BadRequestException('Esta persona està inactiva. Activeu-la abans de crear l\'enllaç');
+    }
 
     let user: User;
     if (!person.user) {
@@ -266,6 +269,14 @@ export class UserService {
       });
     } else if (person.user.isActive) {
       throw new BadRequestException('Aquesta persona ja té un compte actiu');
+    } else if (person.user.role !== UserRole.MEMBER) {
+      throw new BadRequestException(
+        'Solament es poden crear enllaços d\'invitació per a comptes de membre',
+      );
+    } else if (person.user.passwordHash) {
+      throw new BadRequestException(
+        'Este compte està desactivat. Activeu-lo des d\'Usuaris',
+      );
     } else {
       user = person.user;
     }
@@ -317,8 +328,6 @@ export class UserService {
       );
     }
 
-    this.assertCanAssignRole(actorRole, UserRole.MEMBER, dto.role);
-
     const existingUser = await this.userRepository.findOne({
       where: { email: dto.email },
       relations: ['person'],
@@ -329,6 +338,8 @@ export class UserService {
     if (existingUser && existingUser.passwordHash) {
       throw new ConflictException('Ja existeix un usuari amb aquest email');
     }
+
+    this.assertCanAssignRole(actorRole, existingUser?.role ?? UserRole.MEMBER, dto.role);
 
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
 

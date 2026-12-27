@@ -154,6 +154,12 @@ En els dos últims casos:
 2. Envieu-lo a la persona, per exemple per WhatsApp. L'app **no envia cap correu**.
 3. La persona obri l'enllaç al mòbil i tria la seua contrasenya ([L'app dels membres](19-pwa.md)). Si era provisional, deixa de ser-ho.
 
+L'enllaç és solament per a comptes de membre que no s'han activat mai:
+
+- Si la persona està inactiva, el botó està desactivat. Activeu-la primer.
+- Si el compte pendent és de tècnica o d'administració, el botó està desactivat. Un administrador pot canviar-ne el rol a «Membre» des d'[Usuaris i accés](06-usuaris-i-acces.md) i tornar-lo a assignar després de l'activació.
+- Si el compte s'ha desactivat després d'haver-lo fet servir, apareix «Este compte està desactivat. Activeu-lo des d'Usuaris».
+
 ![Una fitxa amb el compte «Pendent d'activar»](img/03-persona-compte-pendent.png)
 
 L'enllaç caduca als 3 dies. Si cal, torneu a fer clic a «Crea enllaç d'invitació»: se'n crea un de nou i l'anterior deixa de funcionar.

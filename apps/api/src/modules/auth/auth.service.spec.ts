@@ -419,6 +419,8 @@ describe('AuthService', () => {
         inviteExpiresAt: new Date(Date.now() + 3600_000),
         isActive: false,
         email: null,
+        passwordHash: null as unknown as string,
+        role: UserRole.MEMBER,
         person: { id: 'person-1', alias: '~joan' } as Person,
         ...overrides,
       });
@@ -524,12 +526,45 @@ describe('AuthService', () => {
     });
   });
 
+  describe('invite token of an account that cannot be activated by link', () => {
+    const cases: [string, Partial<User>][] = [
+      ['an ADMIN', { role: UserRole.ADMIN }],
+      ['a TECHNICAL', { role: UserRole.TECHNICAL }],
+      ['a deactivated account with a password', { passwordHash: 'hash' }],
+      ['an inactive person', { person: { id: 'person-1', alias: '~joan', isActive: false } as Person }],
+    ];
+
+    beforeEach(() => dataSource.transaction.mockClear());
+
+    it.each(cases)('refuses %s', async (_label, overrides) => {
+      userRepo.findOne.mockResolvedValue(
+        makeUser({
+          role: UserRole.MEMBER,
+          passwordHash: null as unknown as string,
+          isActive: false,
+          inviteToken: hashToken('valid-token'),
+          inviteExpiresAt: new Date(Date.now() + 3600_000),
+          person: { id: 'person-1', alias: '~joan' } as Person,
+          ...overrides,
+        }),
+      );
+
+      await expect(service.getInviteContext('valid-token')).rejects.toThrow(UnauthorizedException);
+      await expect(
+        service.registerViaInvite({ token: 'valid-token', email: 'a@test.cat', password: 'newpass123' } as never),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getInviteContext', () => {
     it('returns prefill data and the active legal document for a valid token', async () => {
       const user = makeUser({
         inviteToken: hashToken('valid-token'),
         inviteExpiresAt: new Date(Date.now() + 3600_000),
         isActive: false,
+        passwordHash: null as unknown as string,
+        role: UserRole.MEMBER,
         person: {
           id: 'person-1',
           alias: '~joan',
@@ -563,6 +598,8 @@ describe('AuthService', () => {
           inviteToken: hashToken('valid-token'),
           inviteExpiresAt: new Date(Date.now() + 3600_000),
           isActive: false,
+        passwordHash: null as unknown as string,
+        role: UserRole.MEMBER,
           person: { id: 'person-1', alias: '~joan', name: 'Joan', firstSurname: 'Garcia' } as Person,
         }),
       );
@@ -578,6 +615,8 @@ describe('AuthService', () => {
         inviteToken: hashToken('valid-token'),
         inviteExpiresAt: new Date(Date.now() + 3600_000),
         isActive: false,
+        passwordHash: null as unknown as string,
+        role: UserRole.MEMBER,
         person: {
           id: 'person-1',
           alias: '~joan',

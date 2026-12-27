@@ -1,5 +1,5 @@
 import { PersonAssignmentEntry } from '@muixer/pinyes-render';
-import { TagCategory } from '@muixer/shared';
+import { TagCategory, UserRole } from '@muixer/shared';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
@@ -976,7 +976,7 @@ describe('PersonDetailComponent', () => {
     });
 
     it('shows a "Compte actiu" indicator instead of the invite button once the account is active', () => {
-      component.person.set(makePerson({ user: { id: 'u1', email: 'active@test.com', isActive: true } }));
+      component.person.set(makePerson({ user: { id: 'u1', email: 'active@test.com', isActive: true, role: UserRole.MEMBER } }));
       fixture.detectChanges();
 
       const text = fixture.nativeElement.textContent;
@@ -985,7 +985,7 @@ describe('PersonDetailComponent', () => {
     });
 
     it('shows a regenerate button and a "Pendent d\'activar" badge when the linked account is inactive', () => {
-      component.person.set(makePerson({ user: { id: 'u1', email: null, isActive: false } }));
+      component.person.set(makePerson({ user: { id: 'u1', email: null, isActive: false, role: UserRole.MEMBER } }));
       fixture.detectChanges();
 
       const text = fixture.nativeElement.textContent;
@@ -995,6 +995,32 @@ describe('PersonDetailComponent', () => {
       ) as HTMLButtonElement | undefined;
       expect(btn).toBeTruthy();
       expect(btn?.disabled).toBe(false);
+    });
+
+    it('disables the invite button for an inactive account that is not a member', () => {
+      component.person.set(makePerson({ user: { id: 'u1', email: null, isActive: false, role: UserRole.TECHNICAL } }));
+      fixture.detectChanges();
+
+      const btn = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+        (b) => (b as HTMLElement).textContent?.trim() === "Crea enllaç d'invitació",
+      ) as HTMLButtonElement;
+      expect(btn.disabled).toBe(true);
+      expect(btn.closest('.tooltip')?.getAttribute('data-tip')).toContain('comptes de membre');
+    });
+
+    it.each([
+      ['with a pending account', { id: 'u1', email: null, isActive: false, role: UserRole.MEMBER }],
+      ['without an account', null],
+    ])('disables the invite button for an inactive person %s', (_label, user) => {
+      component.person.set(makePerson({ isActive: false, user }));
+      component.delegates.set([]);
+      fixture.detectChanges();
+
+      const btn = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+        (b) => (b as HTMLElement).textContent?.trim() === "Crea enllaç d'invitació",
+      ) as HTMLButtonElement;
+      expect(btn.disabled).toBe(true);
+      expect(btn.closest('.tooltip')?.getAttribute('data-tip')).toContain('inactiva');
     });
 
     it('getDelegateTypeLabel returns correct labels, including OTHER', () => {

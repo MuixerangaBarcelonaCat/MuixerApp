@@ -34,6 +34,7 @@ const makePerson = (overrides: Partial<Person> = {}): Person =>
     firstSurname: 'Doe',
     secondSurname: null,
     user: null,
+    isActive: true,
     ...overrides,
   }) as Person;
 
@@ -309,6 +310,33 @@ describe('UserService', () => {
       );
     });
 
+    it.each([UserRole.ADMIN, UserRole.TECHNICAL])(
+      'refuses the link of an inactive %s account',
+      async (role) => {
+        const person = makePerson({ user: makeUser({ isActive: false, role, passwordHash: null as unknown as string }) });
+        mockPersonRepo.findOne.mockResolvedValue(person);
+
+        await expect(service.createOrRefreshInviteLink('person-uuid')).rejects.toThrow(BadRequestException);
+        expect(mockUserRepo.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses the link of a deactivated account that already has a password', async () => {
+      const person = makePerson({ user: makeUser({ isActive: false, role: UserRole.MEMBER, passwordHash: 'hash' }) });
+      mockPersonRepo.findOne.mockResolvedValue(person);
+
+      await expect(service.createOrRefreshInviteLink('person-uuid')).rejects.toThrow(BadRequestException);
+      expect(mockUserRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses the link of an inactive person', async () => {
+      mockPersonRepo.findOne.mockResolvedValue(makePerson({ isActive: false }));
+
+      await expect(service.createOrRefreshInviteLink('person-uuid')).rejects.toThrow(BadRequestException);
+      expect(mockDataSource.transaction).not.toHaveBeenCalled();
+      expect(mockUserRepo.save).not.toHaveBeenCalled();
+    });
+
     it('creates a new inactive user with a null email when the person has none', async () => {
       const person = makePerson({ user: null });
       mockPersonRepo.findOne.mockResolvedValue(person);
@@ -347,7 +375,7 @@ describe('UserService', () => {
     });
 
     it('reuses the existing user without opening a transaction when inactive', async () => {
-      const existingUser = makeUser({ id: 'user-uuid', isActive: false });
+      const existingUser = makeUser({ id: 'user-uuid', isActive: false, passwordHash: null as unknown as string });
       const person = makePerson({ user: existingUser });
       mockPersonRepo.findOne.mockResolvedValue(person);
       mockUserRepo.save.mockImplementation(async (u: User) => u);
@@ -365,7 +393,7 @@ describe('UserService', () => {
     });
 
     it('sets expiration ~72h in the future by default', async () => {
-      const existingUser = makeUser({ id: 'user-uuid', isActive: false });
+      const existingUser = makeUser({ id: 'user-uuid', isActive: false, passwordHash: null as unknown as string });
       const person = makePerson({ user: existingUser });
       mockPersonRepo.findOne.mockResolvedValue(person);
       mockUserRepo.save.mockImplementation(async (u: User) => u);
@@ -382,7 +410,7 @@ describe('UserService', () => {
     });
 
     it('stores a hash of the invite token, not the raw token', async () => {
-      const existingUser = makeUser({ id: 'user-uuid', isActive: false });
+      const existingUser = makeUser({ id: 'user-uuid', isActive: false, passwordHash: null as unknown as string });
       const person = makePerson({ user: existingUser });
       mockPersonRepo.findOne.mockResolvedValue(person);
       mockUserRepo.save.mockImplementation(async (u: User) => u);
@@ -396,7 +424,7 @@ describe('UserService', () => {
     });
 
     it('builds the invite URL from PWA_SITE_ADDRESS with an /activate?token= path', async () => {
-      const existingUser = makeUser({ id: 'user-uuid', isActive: false });
+      const existingUser = makeUser({ id: 'user-uuid', isActive: false, passwordHash: null as unknown as string });
       const person = makePerson({ user: existingUser });
       mockPersonRepo.findOne.mockResolvedValue(person);
       mockUserRepo.save.mockImplementation(async (u: User) => u);
@@ -410,7 +438,7 @@ describe('UserService', () => {
     });
 
     it('prefers PWA_PUBLIC_URL over PWA_SITE_ADDRESS (host move: site address lists two hosts)', async () => {
-      const existingUser = makeUser({ id: 'user-uuid', isActive: false });
+      const existingUser = makeUser({ id: 'user-uuid', isActive: false, passwordHash: null as unknown as string });
       const person = makePerson({ user: existingUser });
       mockPersonRepo.findOne.mockResolvedValue(person);
       mockUserRepo.save.mockImplementation(async (u: User) => u);
@@ -530,6 +558,32 @@ describe('UserService', () => {
       );
       expect(result.role).toBe(UserRole.TECHNICAL);
       expect(result.isActive).toBe(true);
+    });
+
+    it('refuses a TECHNICAL upgrading a credential-less ADMIN account', async () => {
+      mockUserRepo.findOne.mockResolvedValueOnce(
+        makeUser({ passwordHash: null as unknown as string, isActive: false, role: UserRole.ADMIN }),
+      );
+
+      await expect(service.createUser(createDto, UserRole.TECHNICAL)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(mockDataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('lets an ADMIN upgrade a credential-less ADMIN account', async () => {
+      mockUserRepo.findOne.mockResolvedValueOnce(
+        makeUser({ passwordHash: null as unknown as string, isActive: false, role: UserRole.ADMIN }),
+      );
+      const manager = makeTransactionManager();
+      mockDataSource.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
+
+      await service.createUser(createDto, UserRole.ADMIN);
+
+      expect(manager.save).toHaveBeenCalledWith(
+        User,
+        expect.objectContaining({ role: UserRole.TECHNICAL, isActive: true }),
+      );
     });
 
     it('throws BadRequestException when personId is invalid', async () => {
