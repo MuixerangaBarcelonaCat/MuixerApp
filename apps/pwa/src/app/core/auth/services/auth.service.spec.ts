@@ -197,6 +197,14 @@ describe('AuthService', () => {
       expect(done).toBe(true);
     });
 
+    it('still removes the device from the API when the browser refuses to unsubscribe', async () => {
+      unsubscribe.mockRejectedValue(new Error('boom'));
+      service.logout().subscribe();
+
+      (await next('/api/me/push-subscriptions')).flush(null);
+      (await next('/api/auth/logout')).flush(null);
+    });
+
     it('still logs out when no service worker is registered', async () => {
       stubDevice(async () => undefined);
       service.logout().subscribe();

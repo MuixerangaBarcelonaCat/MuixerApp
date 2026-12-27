@@ -105,7 +105,8 @@ export class PushSubscriptionService {
   private async dropDevice(existing: PushSubscription | null | undefined): Promise<void> {
     if (existing) {
       const endpoint = existing.endpoint;
-      await existing.unsubscribe();
+      // Independent steps: if the browser refuses, the API must still stop sending to this endpoint.
+      await existing.unsubscribe().catch(() => false);
 
       try {
         await firstValueFrom(
