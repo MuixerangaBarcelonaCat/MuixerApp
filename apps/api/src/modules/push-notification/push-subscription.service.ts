@@ -83,19 +83,28 @@ export class PushSubscriptionService {
     }
     await this.assertUnderDeviceCap(userId);
     // A new row, so the previous owner's history (last push, age) does not follow the device.
-    await this.repo.delete(existing.id);
-    return this.create(userId, dto);
+    // In a transaction, so a failed insert does not leave the device with no registration at all.
+    return this.repo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(PushSubscription);
+      const { affected } = await repo.delete(existing.id);
+      if (!affected) {
+        // A simultaneous request from this device got there first.
+        const taken = await repo.findOne({ where: { endpoint: dto.endpoint, userId } });
+        if (taken) return taken;
+      }
+      return this.create(userId, dto, repo);
+    });
   }
 
-  private create(userId: string, dto: RegisterSubscriptionDto): Promise<PushSubscription> {
-    const subscription = this.repo.create({
+  private create(userId: string, dto: RegisterSubscriptionDto, repo = this.repo): Promise<PushSubscription> {
+    const subscription = repo.create({
       userId,
       endpoint: dto.endpoint,
       keys: dto.keys,
       userAgent: dto.userAgent ?? null,
       isActive: true,
     });
-    return this.repo.save(subscription);
+    return repo.save(subscription);
   }
 
   /** Enforce max active subscriptions per user. */

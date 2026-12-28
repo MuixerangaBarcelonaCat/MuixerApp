@@ -63,6 +63,8 @@ export class PushSubscriptionService {
     if (this.isSyncBlocked()) return;
     await this.checkStatus();
     if (this.readPermission() !== 'granted') return;
+    // Re-check: an opt-out or a host move may have landed while the status call was in flight.
+    if (this.isSyncBlocked()) return;
 
     await this.subscribeAndRegister(true);
   }

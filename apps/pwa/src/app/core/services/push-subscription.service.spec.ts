@@ -200,6 +200,20 @@ describe('PushSubscriptionService', () => {
       http.expectNone('/api/me/push-subscriptions');
     });
 
+    it('does not re-subscribe when the member opts out while the status call is in flight', async () => {
+      Object.defineProperty(globalThis, 'Notification', {
+        value: { permission: 'granted', requestPermission: vi.fn() },
+        configurable: true,
+      });
+
+      const promise = service.syncOnStartup();
+      localStorage.setItem('muixer_push_opted_out', 'true');
+      http.expectOne('/api/me/push-subscriptions/status').flush({ isSubscribed: true, deviceCount: 1 });
+      await tick();
+      http.expectNone('/api/notifications/vapid-public-key');
+      await promise;
+    });
+
     it('drops a subscription that finished after the host-moved block landed', async () => {
       Object.defineProperty(globalThis, 'Notification', {
         value: { permission: 'granted', requestPermission: vi.fn() },

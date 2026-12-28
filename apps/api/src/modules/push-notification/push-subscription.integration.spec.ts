@@ -111,6 +111,29 @@ describe('PushSubscriptionService (integration)', () => {
     });
   });
 
+  describe('handover safety', () => {
+    it('keeps the previous registration when the new one cannot be saved', async () => {
+      const ana = await saveMember('ana');
+      const pau = await saveMember('pau');
+      const sub = await service.register(ana.id, makeDto('shared'));
+      const tooLong = Object.assign(makeDto('shared'), { userAgent: 'x'.repeat(600) });
+
+      await expect(service.register(pau.id, tooLong)).rejects.toThrow();
+      await expect(service.listActiveForUser(ana.id)).resolves.toEqual([expect.objectContaining({ id: sub.id })]);
+    });
+
+    it('survives the same device registering twice at once', async () => {
+      const ana = await saveMember('ana');
+      const pau = await saveMember('pau');
+      await service.register(ana.id, makeDto('shared'));
+
+      await Promise.all([service.register(pau.id, makeDto('shared', true)), service.register(pau.id, makeDto('shared'))]);
+
+      await expect(service.listActiveForUser(pau.id)).resolves.toHaveLength(1);
+      await expect(service.listActiveForUser(ana.id)).resolves.toHaveLength(0);
+    });
+  });
+
   describe('cleanupStale', () => {
     it.each([
       ['that had received pushes', new Date()],
