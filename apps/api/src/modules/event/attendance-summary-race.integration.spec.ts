@@ -81,4 +81,30 @@ describe('AttendanceService summary race (integration)', () => {
     expect(finalEvent!.attendanceSummary.total).toBe(personCount);
     expect(finalEvent!.attendanceSummary.confirmed).toBe(personCount);
   });
+
+  it.each([
+    ['2 h before the start', '2026-01-10T17:00:00Z', 1],
+    ['exactly 6 h before the start', '2026-01-10T13:00:00Z', 1],
+    ['7 h before the start', '2026-01-10T12:00:00Z', 0],
+    ['after the start (roll call)', '2026-01-10T20:00:00Z', 0],
+  ])('counts a «No vaig» answered %s as late cancel: %s', async (_label, respondedAt, expected) => {
+    // 20:00 in Europe/Madrid is 19:00 UTC in January.
+    const event = await db.dataSource.getRepository(Event).save({
+      eventType: EventType.ASSAIG,
+      title: 'Assaig',
+      date: '2026-01-10' as unknown as Date,
+      startTime: '20:00',
+    });
+    const person = await db.dataSource.getRepository(Person).save({ name: 'P', firstSurname: 'L', alias: 'late' });
+    await db.dataSource.getRepository(Attendance).save({
+      event: { id: event.id },
+      person: { id: person.id },
+      status: AttendanceStatus.NO_VAIG,
+      respondedAt: new Date(respondedAt),
+    });
+
+    const summary = await service.recalculateSummary(event.id);
+
+    expect(summary.lateCancel).toBe(expected);
+  });
 });
