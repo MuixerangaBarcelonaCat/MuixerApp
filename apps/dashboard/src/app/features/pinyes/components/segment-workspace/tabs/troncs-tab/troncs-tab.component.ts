@@ -16,9 +16,7 @@ import { SegmentAssignmentActionsService, NodeTraversal } from '../../../../serv
 import { ButtonComponent, ModalComponent, ToastService } from '@muixer/ui';
 import { LayoutService } from '../../../../../../core/services/layout.service';
 import { UndoRedoService } from '../../../../services/undo-redo.service';
-import {
-  buildTroncBuckets,
-  } from '../../../../utils/assignment-order.util';
+import { buildTroncBuckets } from '../../../../utils/assignment-order.util';
 import { DIRECTION_NODE_PRESETS, FigureZone, Gender, isNodeVisibleByModeAndCordons, EventPhase } from '@muixer/shared';
 
 interface TroncFigure {

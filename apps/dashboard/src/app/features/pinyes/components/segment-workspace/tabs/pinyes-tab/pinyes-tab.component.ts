@@ -19,24 +19,22 @@ import { EditingNoticeComponent } from '../../../editing-notice/editing-notice.c
 import { MoveBannerComponent } from '../../../move-banner/move-banner.component';
 import { DisplayModeSwitcherComponent, displayModeForKey } from '../../../display-mode-switcher/display-mode-switcher.component';
 import { AlreadyAssignedDialogComponent } from '../../../already-assigned-dialog/already-assigned-dialog.component';
-import { SegmentWorkspaceStateService, WorkspaceInstance } from '../../../../services/segment-workspace-state.service';
+import { SegmentWorkspaceStateService } from '../../../../services/segment-workspace-state.service';
 import { AssignmentStateService } from '../../../../services/assignment-state.service';
 import { SegmentAssignmentActionsService, NodeTraversal } from '../../../../services/segment-assignment-actions.service';
-import { ToastService, ButtonComponent, ModalComponent } from '@muixer/ui';
+import { ButtonComponent, ModalComponent } from '@muixer/ui';
 import { LayoutService } from '../../../../../../core/services/layout.service';
 import { UndoRedoService } from '../../../../services/undo-redo.service';
 import { FigureZone, EventPhase, Gender } from '@muixer/shared';
-import {
-  buildPinyaBuckets,
-  } from '../../../../utils/assignment-order.util';
+import { buildPinyaBuckets } from '../../../../utils/assignment-order.util';
+
+const TRAVERSAL: NodeTraversal = { buckets: buildPinyaBuckets, includes: (zone) => zone !== FigureZone.TRONC };
 
 /**
  * Pinyes tab of the segment workspace: every figure of the segment on one
  * canvas at its distributed position, with person assignment. Ad-hoc node
  * creation/editing lives in the "Nodes extra" tab.
  */
-const TRAVERSAL: NodeTraversal = { buckets: buildPinyaBuckets, includes: (zone) => zone !== FigureZone.TRONC };
-
 @Component({
   selector: 'app-pinyes-tab',
   standalone: true,
@@ -60,7 +58,6 @@ export class PinyesTabComponent implements OnInit {
   readonly otherEditorAliases = computed(() => this.ws.otherEditors().map((e) => e.alias));
   readonly state = inject(AssignmentStateService);
   private readonly actions = inject(SegmentAssignmentActionsService);
-  private readonly toast = inject(ToastService);
   private readonly undoRedo = inject(UndoRedoService);
 
   /** Touch devices get no side panel: tapping a node opens the person list in a modal instead. */
@@ -371,10 +368,6 @@ export class PinyesTabComponent implements OnInit {
   private clearSelection(): void {
     this.selectedRef.set(null);
     this.state.setSelectedNodeId(null);
-  }
-
-  private instanceFor(instanceId: string): WorkspaceInstance | null {
-    return this.actions.instanceFor(instanceId);
   }
 
   private nodeFor(ref: SegmentNodeRef) {
