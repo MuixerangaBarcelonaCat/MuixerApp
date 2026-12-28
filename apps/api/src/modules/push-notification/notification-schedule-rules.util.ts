@@ -43,3 +43,8 @@ export function withinActiveWindow(dateStr: string, rule: { startDate?: string; 
   if (rule.endDate && dateStr > rule.endDate) return false;
   return true;
 }
+
+/** Identifies the one reminder a BEFORE_EVENT schedule owes an event. */
+export function pairKey(scheduleId: string, eventId: string): string {
+  return `${scheduleId}:${eventId}`;
+}

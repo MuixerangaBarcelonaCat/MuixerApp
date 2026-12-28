@@ -11,6 +11,7 @@ import {
 import { NotificationScheduleNextRunService } from './notification-schedule-next-run.service';
 import { NotificationSchedule } from './entities/notification-schedule.entity';
 import { Event } from '../event/event.entity';
+import { NotificationLog } from './entities/notification-log.entity';
 
 // Madrid is CEST (+2) at this instant: local Monday 2026-06-01, 14:00.
 const FIXED_NOW = new Date('2026-06-01T12:00:00.000Z');
@@ -40,15 +41,19 @@ const makeEvent = (id: string, date: string, startTime: string | null, eventType
 describe('NotificationScheduleNextRunService', () => {
   let service: NotificationScheduleNextRunService;
   let eventRepo: { find: jest.Mock };
+  let logRepo: { find: jest.Mock };
 
   beforeEach(async () => {
     jest.useFakeTimers().setSystemTime(FIXED_NOW);
     eventRepo = { find: jest.fn().mockResolvedValue([]) };
 
+    logRepo = { find: jest.fn().mockResolvedValue([]) };
+
     const module = await Test.createTestingModule({
       providers: [
         NotificationScheduleNextRunService,
         { provide: getRepositoryToken(Event), useValue: eventRepo },
+        { provide: getRepositoryToken(NotificationLog), useValue: logRepo },
       ],
     }).compile();
 
@@ -230,6 +235,36 @@ describe('NotificationScheduleNextRunService', () => {
       const schedule = makeSchedule(NotificationScheduleType.WEEKLY, { dayOfWeek: 1, timeOfDay: '18:00' });
       await service.computeAll([schedule]);
       expect(eventRepo.find).not.toHaveBeenCalled();
+    });
+  });
+
+  // The cron never repeats a send, so the list must not announce one.
+  describe('a send that already happened', () => {
+    it('WEEKLY sent today and moved to later today shows next week', async () => {
+      const schedule = makeSchedule(NotificationScheduleType.WEEKLY, { dayOfWeek: 1, timeOfDay: '18:00' });
+      logRepo.find.mockResolvedValue([{ scheduleId: 'schedule-1', triggeredEventId: null, sentAt: FIXED_NOW }]);
+
+      const result = await service.computeAll([schedule]);
+
+      expect(result.get('schedule-1')?.toISOString()).toBe('2026-06-08T16:00:00.000Z');
+    });
+
+    it('BEFORE_EVENT skips an event already reminded, even if it has since been moved', async () => {
+      const schedule = makeSchedule(NotificationScheduleType.BEFORE_EVENT, {
+        eventType: EventType.ACTUACIO,
+        offsetUnit: BeforeEventOffsetUnit.DAYS,
+        offsetValue: 1,
+        timeOfDay: '09:00',
+      });
+      eventRepo.find.mockResolvedValue([
+        makeEvent('sent', '2026-06-10', null),
+        makeEvent('next', '2026-06-20', null),
+      ]);
+      logRepo.find.mockResolvedValue([{ scheduleId: 'schedule-1', triggeredEventId: 'sent', sentAt: FIXED_NOW }]);
+
+      const result = await service.computeAll([schedule]);
+
+      expect(result.get('schedule-1')?.toISOString()).toBe('2026-06-19T07:00:00.000Z');
     });
   });
 });

@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { PushSubscriptionStatus } from '@muixer/shared';
@@ -25,7 +25,9 @@ export class PushSubscriptionService {
 
   readonly pushSupported = computed(() => this.isPushSupported());
   readonly pushPermission = this._permission.asReadonly();
+  /** Whether *this* device receives the signed-in account's pushes — not whether any of theirs does. */
   readonly isSubscribed = this._isSubscribed.asReadonly();
+  /** Devices of the account, this one included. */
   readonly deviceCount = this._deviceCount.asReadonly();
 
   /** Whether the user already dismissed the banner and the cooldown is still active. */
@@ -43,7 +45,7 @@ export class PushSubscriptionService {
       const status = await firstValueFrom(
         this.http.get<PushSubscriptionStatus>('/api/me/push-subscriptions/status'),
       );
-      this._isSubscribed.set(status.isSubscribed);
+      // `status.isSubscribed` is about the account; this device's state only comes from registering it.
       this._deviceCount.set(status.deviceCount);
     } catch {
       // Non-critical: status check failure doesn't break the app.
@@ -51,9 +53,9 @@ export class PushSubscriptionService {
   }
 
   /**
-   * Called on app startup. Refreshes status and, if the browser permission is
-   * already granted but this device isn't subscribed, re-subscribes silently
-   * (no native prompt). When the permission is still `default`, does nothing —
+   * Called on app startup. Refreshes status and, if the browser permission is already granted,
+   * registers this device silently (no native prompt): that is what tells whether it is on, and
+   * takes it over from a previous account. When the permission is still `default`, does nothing —
    * the banner drives the first opt-in.
    */
   async syncOnStartup(): Promise<void> {
@@ -62,13 +64,7 @@ export class PushSubscriptionService {
     await this.checkStatus();
     if (this.readPermission() !== 'granted') return;
 
-    const registration = await navigator.serviceWorker.ready;
-    const existing = await registration.pushManager.getSubscription();
-    // Re-check: the block may have landed during the awaits (the old host dropping push on a move).
-    if (this.isSyncBlocked()) return;
-    if (!existing || !this._isSubscribed()) {
-      await this.subscribeAndRegister(true);
-    }
+    await this.subscribeAndRegister(true);
   }
 
   async requestPermissionAndSubscribe(): Promise<boolean> {
@@ -85,6 +81,7 @@ export class PushSubscriptionService {
     this.setItem(PUSH_OPTED_OUT_KEY, 'true');
     const registration = await navigator.serviceWorker.ready;
     await this.dropDevice(await registration.pushManager.getSubscription());
+    await this.checkStatus();
   }
 
   /**
@@ -97,6 +94,7 @@ export class PushSubscriptionService {
       // getRegistration, not `ready`: `ready` never settles when no worker is registered.
       const registration = await navigator.serviceWorker.getRegistration();
       await this.dropDevice(await registration?.pushManager.getSubscription());
+      this._deviceCount.set(0);
     } catch {
       // Nothing to do: the API deactivates a dead endpoint on the next send (410).
     }
@@ -118,7 +116,6 @@ export class PushSubscriptionService {
     }
 
     this._isSubscribed.set(false);
-    this._deviceCount.set(0);
   }
 
   private isSyncBlocked(): boolean {
@@ -161,13 +158,21 @@ export class PushSubscriptionService {
           ...(silent ? { silent: true } : {}),
         }),
       );
-      if (res?.isActive === false) return false;
+      if (res?.isActive === false) {
+        this._isSubscribed.set(false);
+        return false;
+      }
 
       this.removeItem(PUSH_OPTED_OUT_KEY);
       this._isSubscribed.set(true);
-      this._deviceCount.update((n) => n + 1);
+      await this.checkStatus();
       return true;
-    } catch {
+    } catch (error) {
+      // Offline or a server hiccup says nothing about the device: keep it on if it has a
+      // subscription. A refusal (4xx) does mean it is not ours.
+      if (error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500)) {
+        this._isSubscribed.set(true);
+      }
       return false;
     }
   }

@@ -76,6 +76,41 @@ describe('PushSubscriptionService (integration)', () => {
     });
   });
 
+  describe('a device signed in with another account', () => {
+    it('is handed over when the keys match, so the previous owner stops receiving there', async () => {
+      const ana = await saveMember('ana');
+      const pau = await saveMember('pau');
+      await service.register(ana.id, makeDto('shared'));
+
+      const sub = await service.register(pau.id, makeDto('shared', true));
+
+      expect(sub).toMatchObject({ userId: pau.id, isActive: true });
+      await expect(service.findActiveByUserIds([ana.id])).resolves.toEqual([]);
+    });
+
+    it('is rejected when the keys differ', async () => {
+      const ana = await saveMember('ana');
+      const pau = await saveMember('pau');
+      await service.register(ana.id, makeDto('shared'));
+      const other = Object.assign(makeDto('shared'), { keys: { p256dh: 'x', auth: 'y' } });
+
+      await expect(service.register(pau.id, other)).rejects.toThrow('Endpoint ja registrat');
+    });
+
+    it('stays removed on a silent register, and is handed over on an explicit one', async () => {
+      const ana = await saveMember('ana');
+      const pau = await saveMember('pau');
+      const sub = await service.register(ana.id, makeDto('shared'));
+      await service.deactivateForUser(ana.id, sub.id);
+
+      await expect(service.register(pau.id, makeDto('shared', true))).resolves.toMatchObject({ isActive: false });
+      await expect(service.register(pau.id, makeDto('shared'))).resolves.toMatchObject({
+        userId: pau.id,
+        isActive: true,
+      });
+    });
+  });
+
   describe('cleanupStale', () => {
     it.each([
       ['that had received pushes', new Date()],

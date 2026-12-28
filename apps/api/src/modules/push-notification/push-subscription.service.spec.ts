@@ -133,7 +133,7 @@ describe('PushSubscriptionService', () => {
 
     it('throws BadRequestException when another user owns the same endpoint', async () => {
       userRepo.findOne.mockResolvedValue(makeUser('person-1'));
-      const existingSub = { id: 'sub-1', userId: 'other-user', endpoint: 'https://fcm.googleapis.com/push/1' } as PushSubscription;
+      const existingSub = { id: 'sub-1', userId: 'other-user', endpoint: 'https://fcm.googleapis.com/push/1', keys: {} } as PushSubscription;
       repo.findOne.mockResolvedValueOnce(existingSub);
 
       const dto = makeDto({ endpoint: 'https://fcm.googleapis.com/push/1' });

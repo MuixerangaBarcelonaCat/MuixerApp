@@ -446,4 +446,56 @@ describe('NotificationScheduleCronService (integration)', () => {
       });
     });
   });
+
+  describe('next run after a send', () => {
+    const nextRunService = () => new NotificationScheduleNextRunService(eventRepo, logRepo);
+    const logSend = (scheduleId: string, triggeredEventId: string | null, sentAt: Date) =>
+      logRepo.save(
+        logRepo.create({
+          title: 'Sent',
+          body: 'Body',
+          url: null,
+          target: { type: NotificationTargetType.ALL },
+          recipientCount: 0,
+          source: NotificationSource.SCHEDULED_WEEKLY,
+          scheduleId,
+          triggeredEventId,
+          sentAt,
+        }),
+      );
+
+    it('skips a weekly rule sent today, not one sent before today', async () => {
+      const sentToday = await saveWeekly('Sent today', getLocalDayOfWeek(), '23:59');
+      const sentBefore = await saveWeekly('Sent before', getLocalDayOfWeek(), '23:59');
+      await logSend(sentToday.id, null, new Date());
+      await logSend(sentBefore.id, null, new Date(Date.now() - 48 * 3_600_000));
+      const from = new Date(Date.now() - 24 * 3_600_000);
+
+      const runs = await nextRunService().computeAll([sentToday, sentBefore], from);
+
+      expect(runs.get(sentToday.id)!.getTime()).toBeGreaterThan(runs.get(sentBefore.id)!.getTime());
+    });
+
+    it('skips only the events already reminded', async () => {
+      const [reminded, pending] = await eventRepo.save([
+        makeEvent(EventType.ACTUACIO, addDaysToDateOnly(getLocalToday(), 10)),
+        makeEvent(EventType.ACTUACIO, addDaysToDateOnly(getLocalToday(), 20)),
+      ]);
+      const schedule = await saveBackdated(
+        makeBeforeEvent('Reminder', {
+          eventType: EventType.ACTUACIO,
+          offsetUnit: BeforeEventOffsetUnit.DAYS,
+          offsetValue: 1,
+          timeOfDay: '09:00',
+        }),
+      );
+      await logSend(schedule.id, reminded.id, new Date());
+
+      const runs = await nextRunService().computeAll([schedule]);
+
+      const dayBeforePending = addDaysToDateOnly(new Date(pending.date).toISOString().slice(0, 10), -1);
+      expect(runs.get(schedule.id)!.toISOString().slice(0, 10)).toBe(dayBeforePending);
+    });
+  });
 });
+
