@@ -52,7 +52,7 @@ const makeAssignment = (person: AssignmentPersonDetail): AssignmentDetail => ({
     climbIndicator: null,
     ringLevel: null,
     originNodeId: null,
-    sourceNodeId: null,
+    sourceNodeId: null, renglaPosition: null,
   },
   person,
 });

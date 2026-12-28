@@ -61,7 +61,7 @@ const makeAssignment = (
     climbIndicator: null,
     ringLevel: null,
     originNodeId: null,
-    sourceNodeId: null,
+    sourceNodeId: null, renglaPosition: null,
   },
   person: {
     id: personId,
@@ -80,7 +80,7 @@ describe('SegmentAssignmentActionsService', () => {
   let service: SegmentAssignmentActionsService;
   let state: AssignmentStateService;
   let undoRedo: UndoRedoService;
-  let host: { select: MockFn; clearSelection: MockFn; advanceToNextEmptyNode: MockFn };
+  let host: { select: MockFn; clearSelection: MockFn; navigateTo: MockFn; advanceToNextEmptyNode: MockFn };
   let ws: {
     isLocked: ReturnType<typeof signal<boolean>>;
     instances: ReturnType<typeof signal<WorkspaceInstance[]>>;
@@ -113,7 +113,7 @@ describe('SegmentAssignmentActionsService', () => {
       swap: vi.fn(),
     };
     toast = { success: vi.fn(), error: vi.fn() };
-    host = { select: vi.fn(), clearSelection: vi.fn(), advanceToNextEmptyNode: vi.fn() };
+    host = { select: vi.fn(), clearSelection: vi.fn(), navigateTo: vi.fn(), advanceToNextEmptyNode: vi.fn() };
 
     TestBed.configureTestingModule({
       providers: [
@@ -467,13 +467,12 @@ describe('SegmentAssignmentActionsService', () => {
   });
 
   describe('reassignAll', () => {
-    it('unassigns every listed placement then assigns to the target as a MOVE', () => {
+    it('unassigns every placement of the person then assigns to the target as a MOVE', () => {
       const a = makeAssignment(INST_A, 'n1', 'p-1');
       state.assignments.set([a]);
       dynamicAssign();
 
       service.reassignAll(
-        [{ assignmentId: a.id, instanceId: INST_A }],
         ref(INST_B, 'm1'),
         'p-1',
         { instanceId: INST_A, nodeId: 'n1' },
@@ -484,13 +483,21 @@ describe('SegmentAssignmentActionsService', () => {
       expect(undoRedo.undoDescription()).toBe('Moure persona');
     });
 
+    it('still assigns when the person has nothing left to free', () => {
+      dynamicAssign();
+
+      service.reassignAll(ref(INST_B, 'm1'), 'p-1', { instanceId: INST_A, nodeId: 'n1' });
+
+      expect(api.unassign).not.toHaveBeenCalled();
+      expect(api.assign).toHaveBeenCalledWith(INST_B, { nodeId: 'm1', personId: 'p-1' });
+    });
+
     it('restores the assignments and toasts when an unassign fails', () => {
       const a = makeAssignment(INST_A, 'n1', 'p-1');
       state.assignments.set([a]);
       api.unassign.mockReturnValue(throwError(() => ({ status: 500 })));
 
       service.reassignAll(
-        [{ assignmentId: a.id, instanceId: INST_A }],
         ref(INST_B, 'm1'),
         'p-1',
         { instanceId: INST_A, nodeId: 'n1' },
@@ -499,6 +506,44 @@ describe('SegmentAssignmentActionsService', () => {
       expect(state.assignments()).toEqual([a]);
       expect(api.assign).not.toHaveBeenCalled();
       expect(toast.error).toHaveBeenCalledWith('Error en reassignar la persona.');
+    });
+  });
+
+  describe('after a swap inside a figure', () => {
+    // The swap keeps both assignment ids and exchanges their persons.
+    const swapAB = () => {
+      const a = makeAssignment(INST_A, 'n1', 'p-a');
+      const b = makeAssignment(INST_A, 'n2', 'p-b');
+      state.assignments.set([a, b]);
+      api.swap.mockReturnValue(of({ a: { ...a, person: b.person }, b: { ...b, person: a.person } }));
+      service.drop(ref(INST_A, 'n1'), ref(INST_A, 'n2'));
+      return { a, b };
+    };
+
+    it('«Moure ací» frees only that person, never the other one', () => {
+      const { b } = swapAB();
+      dynamicAssign();
+
+      // p-a now holds b's id, and a's is p-b's.
+      service.reassignAll(
+        ref(INST_B, 'm1'),
+        'p-a',
+        { instanceId: INST_A, nodeId: 'n2' },
+      );
+
+      expect(api.unassign.mock.calls).toEqual([[INST_A, b.id]]);
+      expect(state.assignments().some((x) => x.person.id === 'p-b')).toBe(true);
+    });
+
+    it('re-reads the roster after the swap, its undo and its redo', () => {
+      const refresh = vi.spyOn(state, 'refreshPersonList');
+
+      swapAB();
+      expect(refresh).toHaveBeenCalledTimes(1);
+      service.undo();
+      expect(refresh).toHaveBeenCalledTimes(2);
+      service.redo();
+      expect(refresh).toHaveBeenCalledTimes(3);
     });
   });
 

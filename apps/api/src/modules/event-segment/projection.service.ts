@@ -5,46 +5,12 @@ import { EventSegment } from './entities/event-segment.entity';
 import { formatDateOnly } from '../../common/utils/date.util';
 import { FigureInstance } from './entities/figure-instance.entity';
 import { Attendance } from '../event/attendance.entity';
-import { NodeAssignmentService, AssignmentDetail, InstanceNodeResponse } from '../node-assignment/node-assignment.service';
+import type { AssignmentDetail, InstanceNodeItem } from '@muixer/shared';
+import { NodeAssignmentService } from '../node-assignment/node-assignment.service';
 import { AttendanceStatus, FigureMode, SegmentConflict } from '@muixer/shared';
+import type { ProjectionData, ProjectionInstanceData } from '@muixer/shared';
 
-interface ProjectionInstanceData {
-  id: string;
-  label: string | null;
-  sortOrder: number;
-  numberOfCordons: number | null;
-  projectionX: number | null;
-  projectionY: number | null;
-  projectionScale: number;
-  projectionAngle: number | null;
-  troncPanelX: number | null;
-  troncPanelY: number | null;
-  troncPanelWidth: number | null;
-  troncPanelHeight: number | null;
-  figureMode: FigureMode;
-  figureTemplate: { id: string; name: string; hasPinya: boolean } | null;
-  nodes: InstanceNodeResponse[];
-  assignments: AssignmentDetail[];
-}
 
-export interface ProjectionData {
-  segment: {
-    id: string;
-    name: string | null;
-    sortOrder: number;
-    prevSegmentId: string | null;
-    nextSegmentId: string | null;
-  };
-  /** The event's day and start time: the client derives the attendance phase from them (`getEventPhase`). */
-  event: { date: string; startTime: string | null };
-  instances: ProjectionInstanceData[];
-  /** true if at least one instance has a custom distribution position set */
-  hasDistribution: boolean;
-  /** personId → AttendanceStatus for all attendances in this event */
-  personAttendance: Record<string, AttendanceStatus>;
-  /** Canonical conflicts (D13) for the projected segment — last line of defense during assaig. */
-  conflicts: SegmentConflict[];
-}
 
 export const PROJECTION_CACHE_TTL_MS = 60_000;
 export const PROJECTION_CACHE_MAX_ENTRIES = 200;
@@ -142,11 +108,11 @@ export class ProjectionService {
             this.nodeAssignmentService.getNodesByInstances(templateInstanceIds),
             this.nodeAssignmentService.getAssignmentsByInstances(templateInstanceIds),
           ])
-        : [new Map<string, InstanceNodeResponse[]>(), new Map<string, AssignmentDetail[]>()];
+        : [new Map<string, InstanceNodeItem[]>(), new Map<string, AssignmentDetail[]>()];
 
     const projectionInstances: ProjectionInstanceData[] = [];
     for (const instance of instances) {
-      const nodes: InstanceNodeResponse[] = instance.figureTemplate
+      const nodes: InstanceNodeItem[] = instance.figureTemplate
         ? (nodesByInstance.get(instance.id) ?? [])
         : [];
       const assignments: AssignmentDetail[] = instance.figureTemplate
@@ -201,3 +167,5 @@ export class ProjectionService {
     return { instances: projectionInstances, hasDistribution, personAttendance, conflicts };
   }
 }
+
+export type { ProjectionData };

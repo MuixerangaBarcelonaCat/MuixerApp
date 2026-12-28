@@ -1,4 +1,4 @@
-import { TroncViewComponent, TroncNodeItem, SegmentNodeRef, targetTabForZone, computeFigureBoundingBoxes, FigureBoundingBox, getFigureColor, getFigureBand, FigureBand, PinnedCardComponent, injectCanvasTheme, AssignmentDetail, AttendanceStatus, AvailablePerson, AvailablePersonPosition, ConflictPlacement, NodeLegendComponent, DisplayModeKeyComponent, heightDomain, personDisplayFacts } from '@muixer/pinyes-render';
+import { TroncViewComponent, TroncNodeItem, SegmentNodeRef, targetTabForZone, computeFigureBoundingBoxes, FigureBoundingBox, getFigureColor, getFigureBand, FigureBand, PinnedCardComponent, injectCanvasTheme, AssignmentDetail, AttendanceStatus, AvailablePerson, AvailablePersonPosition, NodeLegendComponent, DisplayModeKeyComponent, heightDomain, personDisplayFacts } from '@muixer/pinyes-render';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostListener, OnInit, ViewChild, computed, inject, input, output, signal } from '@angular/core';
 import { LucideAngularModule, Map as MapIcon, Plus, Undo2, Redo2 } from 'lucide-angular';
@@ -12,15 +12,11 @@ import { SegmentWorkspaceStateService, WorkspaceInstance } from '../../../../ser
 import { AssignmentStateService } from '../../../../services/assignment-state.service';
 import { NodeAssignmentService } from '../../../../services/node-assignment.service';
 import { SegmentFigureAddService } from '../../../../services/segment-figure-add.service';
-import { SegmentAssignmentActionsService } from '../../../../services/segment-assignment-actions.service';
+import { SegmentAssignmentActionsService, NodeTraversal } from '../../../../services/segment-assignment-actions.service';
 import { ButtonComponent, ModalComponent, ToastService } from '@muixer/ui';
 import { LayoutService } from '../../../../../../core/services/layout.service';
 import { UndoRedoService } from '../../../../services/undo-redo.service';
-import {
-  buildTroncBuckets,
-  pickAdjacentNode,
-  pickNextAssignableNode,
-} from '../../../../utils/assignment-order.util';
+import { buildTroncBuckets } from '../../../../utils/assignment-order.util';
 import { DIRECTION_NODE_PRESETS, FigureZone, Gender, isNodeVisibleByModeAndCordons, EventPhase } from '@muixer/shared';
 
 interface TroncFigure {
@@ -40,6 +36,8 @@ interface TroncFigure {
  */
 /** Shared empty set, so an unmarked tronc view keeps the same input between change detections. */
 const NO_NODES = new Set<string>();
+
+const TRAVERSAL: NodeTraversal = { buckets: buildTroncBuckets, includes: (zone) => zone !== FigureZone.PINYA };
 
 @Component({
   selector: 'app-troncs-tab',
@@ -74,6 +72,7 @@ export class TroncsTabComponent implements OnInit {
     this.actions.attach({
       select: (ref) => this.select(ref),
       clearSelection: () => this.clearSelection(),
+      navigateTo: (assignment) => this.navigateToAssignment(assignment),
       advanceToNextEmptyNode: (instanceId, nodeId) => this.advanceToNextEmptyNode(instanceId, nodeId),
     });
   }
@@ -176,24 +175,7 @@ export class TroncsTabComponent implements OnInit {
    * every visible node (assigned nodes included). Wraps around at both ends.
    */
   navigateAdjacent(direction: 1 | -1): void {
-    const ref = this.selectedRef();
-    const instanceId = ref?.slotId ?? this.ws.selectedInstanceId() ?? this.ws.instances()[0]?.instanceId;
-    if (!instanceId) return;
-    const instance = this.instanceFor(instanceId);
-    if (!instance) return;
-
-    const visibleIds = new Set(
-      this.ws
-        .visibleNodesFor(instance)
-        .filter((n) => n.zone !== FigureZone.PINYA && n.zone !== FigureZone.DECORATION)
-        .map((n) => n.id),
-    );
-    const buckets = buildTroncBuckets(instance.nodes);
-    const currentId = ref?.slotId === instanceId ? ref.nodeId : null;
-    const next = pickAdjacentNode(buckets, currentId, direction, visibleIds);
-    if (next) {
-      this.select({ slotId: instanceId, nodeId: next.id });
-    }
+    this.actions.selectAdjacent(this.selectedRef(), direction, TRAVERSAL);
   }
 
   /** Ctrl+Z / undo button: reverses the most recent assign/unassign/move/swap. */
@@ -240,19 +222,7 @@ export class TroncsTabComponent implements OnInit {
     this.actions.startMove(ref);
   }
 
-  readonly reassignDialog = signal<{
-    personId: string;
-    personAlias: string;
-    oldInstanceId: string;
-    oldAssignmentId: string;
-    oldNodeId: string;
-    oldNodeLabel: string;
-    figureName: string;
-    targetInstanceId: string;
-    targetNodeId: string;
-    /** All of this person's placements in the segment, for the multi-placement dialog (Phase 3). */
-    placements: ConflictPlacement[];
-  } | null>(null);
+  readonly reassignDialog = this.actions.reassignDialog;
 
   readonly attendanceMap = computed(
     () => this.state.attendanceRegistry() as Map<string, AttendanceStatus>,
@@ -290,17 +260,17 @@ export class TroncsTabComponent implements OnInit {
         const visible = this.ws.visibleNodesFor(instance);
         return {
           instance,
-          troncNodes: visible.filter((n) => n.zone === FigureZone.TRONC) as unknown as TroncNodeItem[],
+          troncNodes: visible.filter((n) => n.zone === FigureZone.TRONC) as TroncNodeItem[],
           baseNodes: visible.filter(
             (n) => n.zone === FigureZone.BASE && isNodeVisibleByModeAndCordons(n, instance),
-          ) as unknown as TroncNodeItem[],
+          ) as TroncNodeItem[],
           // REMAT draws no base, but the tronc's height links still point at it.
           undrawnSupportNodes: instance.nodes.filter(
             (n) => n.zone === FigureZone.BASE && !isNodeVisibleByModeAndCordons(n, instance),
-          ) as unknown as TroncNodeItem[],
+          ) as TroncNodeItem[],
           directionNodes: visible.filter(
             (n) => n.zone === FigureZone.DIRECTION,
-          ) as unknown as TroncNodeItem[],
+          ) as TroncNodeItem[],
           color: getFigureColor(instance.sortOrder),
           band: getFigureBand(instance.sortOrder, this.canvasTheme().mode),
         };
@@ -412,96 +382,32 @@ export class TroncsTabComponent implements OnInit {
     if (this.ws.isLocked()) return;
     this.personPickerOpen.set(false);
     const ref = this.selectedRef();
-
     if (!ref) {
       this.state.setSelectedPersonId(person.id);
       return;
     }
-
-    const existing = this.assignmentFor(ref);
-    if (existing) {
-      this.actions.unassignThenAssign(existing, ref, person.id);
-    } else {
-      this.actions.assign(ref, person.id);
-    }
+    this.actions.assignSelected(ref, person.id);
   }
 
   onAssignedPersonSelected(event: { personId: string; instanceId: string }): void {
     this.personPickerOpen.set(false);
-    // Collect every placement of this person in this instance instead of a single
-    // arbitrary `.find()` (§2). Today the per-instance unique constraint means at most
-    // one, so `[0]` matches the old behaviour; from Fase 4 on the full list is consumed.
-    const matches = this.state
-      .assignments()
-      .filter((a) => a.figureInstanceId === event.instanceId && a.person.id === event.personId);
-    const assignment = matches[0];
-    if (!assignment) return;
-
-    const targetRef = this.selectedRef();
-    if (targetRef) {
-      if (!this.actions.wouldConflict(event.personId, targetRef)) {
-        // Domain rule (D-«direcció pinya»): a direcció-pinya placement never conflicts with a
-        // pinya placement of the same figure instance — assign directly, no dialog.
-        this.actions.assign(targetRef, event.personId);
-        return;
-      }
-
-      // figureName is shown as "X ja és <node> a <figureName>" — the figure the
-      // person is CURRENTLY in, not the one they'd move to (that's targetInstanceId).
-      const currentInstance = this.instanceFor(event.instanceId);
-      this.reassignDialog.set({
-        personId: event.personId,
-        personAlias:
-          assignment.person.alias || `${assignment.person.name} ${assignment.person.firstSurname}`,
-        oldInstanceId: event.instanceId,
-        oldAssignmentId: assignment.id,
-        oldNodeId: assignment.node.id,
-        oldNodeLabel: assignment.node.label,
-        figureName: currentInstance?.label ?? '',
-        targetInstanceId: targetRef.slotId,
-        targetNodeId: targetRef.nodeId,
-        placements: this.actions.placementsForPerson(event.personId),
-      });
-      return;
-    }
-
-    this.navigateToAssignment(assignment);
+    this.actions.pickAssignedPerson(event.personId, event.instanceId, this.selectedRef());
   }
 
   onReassignDialogClosed(): void {
-    this.reassignDialog.set(null);
+    this.actions.closeReassign();
   }
 
   onReassignDialogView(): void {
-    const dialog = this.reassignDialog();
-    if (!dialog) return;
-    this.reassignDialog.set(null);
-    const assignment = this.state.assignments().find((a) => a.id === dialog.oldAssignmentId);
-    if (assignment) this.navigateToAssignment(assignment);
-  }
-
-  /** D8 (Fase 5): keep both placements — the deliberate-friction path out of the dialog. */
-  onReassignDialogAssignAnyway(): void {
-    const dialog = this.reassignDialog();
-    if (!dialog) return;
-    this.reassignDialog.set(null);
-    this.actions.assign({ slotId: dialog.targetInstanceId, nodeId: dialog.targetNodeId }, dialog.personId);
+    this.actions.viewReassignSource();
   }
 
   onReassignDialogConfirm(): void {
-    const dialog = this.reassignDialog();
-    if (!dialog) return;
-    this.reassignDialog.set(null);
+    this.actions.confirmReassign();
+  }
 
-    this.actions.reassignAll(
-      [
-        { assignmentId: dialog.oldAssignmentId, instanceId: dialog.oldInstanceId },
-        ...dialog.placements.map((p) => ({ assignmentId: p.assignmentId, instanceId: p.figureInstanceId })),
-      ],
-      { slotId: dialog.targetInstanceId, nodeId: dialog.targetNodeId },
-      dialog.personId,
-      { instanceId: dialog.oldInstanceId, nodeId: dialog.oldNodeId },
-    );
+  onReassignDialogAssignAnyway(): void {
+    this.actions.assignAnyway();
   }
 
   private navigateToAssignment(assignment: AssignmentDetail): void {
@@ -626,28 +532,6 @@ export class TroncsTabComponent implements OnInit {
       this.clearSelection();
       return;
     }
-    const instance = this.instanceFor(instanceId);
-    if (!instance) return;
-
-    const visibleIds = new Set(
-      this.ws
-        .visibleNodesFor(instance)
-        .filter((n) => n.zone !== FigureZone.PINYA && n.zone !== FigureZone.DECORATION)
-        .map((n) => n.id),
-    );
-    const assignedIds = new Set(
-      this.state
-        .assignments()
-        .filter((a) => a.figureInstanceId === instanceId)
-        .map((a) => a.node.id),
-    );
-
-    const buckets = buildTroncBuckets(instance.nodes);
-    const next = pickNextAssignableNode(buckets, justAssignedNodeId, assignedIds, visibleIds);
-    if (next) {
-      this.select({ slotId: instanceId, nodeId: next.id });
-    } else {
-      this.clearSelection();
-    }
+    this.actions.selectNextEmpty(instanceId, justAssignedNodeId, TRAVERSAL);
   }
 }

@@ -21,7 +21,7 @@ const makeNode = (overrides: Partial<InstanceNodeItem> = {}): InstanceNodeItem =
   color: null, shape: NodeShape.ELLIPSE,
   sortOrder: 0, climbIndicator: null, ringLevel: null,
   originNodeId: null, renglaId: null, renglaPosition: null,
-  sourceNodeId: null, isSnapshotted: true, isAdHoc: true, createdById: null,
+  sourceNodeId: null, isSnapshotted: true, isAdHoc: true, createdById: null, standsOnNodeIds: [],
   ...overrides,
 });
 

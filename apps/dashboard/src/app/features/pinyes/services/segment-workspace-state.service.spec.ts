@@ -39,7 +39,7 @@ const makeNode = (id: string, zone: string, overrides: Partial<InstanceNodeItem>
   sourceNodeId: null,
   isSnapshotted: false,
   isAdHoc: false,
-  createdById: null,
+  createdById: null, standsOnNodeIds: [],
   ...overrides,
 });
 
@@ -117,7 +117,7 @@ const makeAssignment = (id: string, instanceId: string, nodeId: string, personId
     climbIndicator: null,
     ringLevel: null,
     originNodeId: null,
-    sourceNodeId: null,
+    sourceNodeId: null, renglaPosition: null,
   },
   person: {
     id: personId,

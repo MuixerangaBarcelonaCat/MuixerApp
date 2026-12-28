@@ -1,9 +1,5 @@
-import { AttendanceStatus } from '../../enums/attendance-status.enum';
 import { EventType } from '../../enums/event-type.enum';
 import { FigureZone } from '../../enums/figure-zone.enum';
-import { Gender } from '../../enums/gender.enum';
-import { NodeShape } from '../../enums/node-shape.enum';
-import { TagCategory } from '../../enums/tag-category.enum';
 import { PaginatedMeta } from '../pagination.interface';
 import { ConflictPlacement, SegmentConflict, SegmentPeopleCounters } from './segment-conflict.interfaces';
 import { DirectionAssignmentEntry } from '../../utils/direction-summary.util';
@@ -13,13 +9,15 @@ import { DirectionAssignmentEntry } from '../../utils/direction-summary.util';
 export interface AssignmentNodeDetail {
   id: string;
   label: string;
-  zone: FigureZone;
+  zone: string;
   z: number;
   positionType: string | null;
   sortOrder: number;
+  climbIndicator: string | null;
   ringLevel: number | null;
   originNodeId: string | null;
   sourceNodeId: string | null;
+  renglaPosition: number | null;
 }
 
 export interface AssignmentPersonDetail {
@@ -28,22 +26,22 @@ export interface AssignmentPersonDetail {
   name: string;
   firstSurname: string;
   shoulderHeight: number | null;
+  notes: string | null;
+  notesEmoji: string | null;
 }
 
+/** One placement as the API sends it: the single declaration the API, dashboard and PWA share. */
 export interface AssignmentDetail {
   id: string;
   figureInstanceId: string;
-  compositionSlotId: string | null;
   node: AssignmentNodeDetail;
   person: AssignmentPersonDetail;
 }
 
 export interface InstanceNodeItem {
   id: string;
-  sourceNodeId: string | null;
-  originNodeId: string | null;
   label: string;
-  zone: FigureZone;
+  zone: string;
   positionType: string | null;
   x: number;
   y: number;
@@ -52,43 +50,19 @@ export interface InstanceNodeItem {
   height: number;
   rotation: number;
   color: string | null;
-  shape: NodeShape;
+  shape: string;
   sortOrder: number;
+  climbIndicator: string | null;
   ringLevel: number | null;
+  originNodeId: string | null;
   renglaId: string | null;
   renglaPosition: number | null;
+  sourceNodeId: string | null;
   /** TRONC only: ids of the nodes on floor `z - 1` of the same instance this person stands on. */
   standsOnNodeIds: string[];
   isSnapshotted: boolean;
   isAdHoc: boolean;
   createdById: string | null;
-}
-
-// ── Available persons ───────────────────────────────────────────────────────
-
-export interface AvailablePersonPosition {
-  id: string;
-  name: string;
-  slug: string;
-  color: string | null;
-  category: TagCategory;
-}
-
-export interface AvailablePerson {
-  id: string;
-  alias: string;
-  name: string;
-  firstSurname: string;
-  shoulderHeight: number | null;
-  gender: Gender | null;
-  isXicalla: boolean;
-  attendanceStatus: AttendanceStatus;
-  nextPerformanceStatus: AttendanceStatus | null;
-  assignedPlacements: ConflictPlacement[];
-  assignedInTronc: boolean;
-  assignedInPinya: boolean;
-  conflictInSegment: boolean;
-  positions: AvailablePersonPosition[];
 }
 
 // ── History ─────────────────────────────────────────────────────────────────
