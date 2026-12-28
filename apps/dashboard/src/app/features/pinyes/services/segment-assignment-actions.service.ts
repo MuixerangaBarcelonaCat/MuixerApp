@@ -2,7 +2,7 @@ import { AssignmentDetail, ConflictPlacement, PendingOp, SegmentNodeRef, TroncCh
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ToastService } from '@muixer/ui';
 import { FigureZone, areaForZone, conflictRelevantPlacements } from '@muixer/shared';
-import { forkJoin, map, Observable, switchMap } from 'rxjs';
+import { forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { generateUUID } from '../../../shared/utils/uuid.util';
 import { AssignmentStateService } from './assignment-state.service';
 import { NodeAssignmentService } from './node-assignment.service';
@@ -22,12 +22,6 @@ export interface AssignmentActionsHost {
 
 /** Length of the haptic bump when a move starts, in ms (a brief tick, like a native long press). */
 const MOVE_START_HAPTIC_MS = 15;
-
-/** A placement to free before reassigning its person elsewhere. */
-export interface PlacementToRemove {
-  assignmentId: string;
-  instanceId: string;
-}
 
 /**
  * Assign / unassign / move / swap of persons on nodes, with optimistic updates,
@@ -315,20 +309,22 @@ export class SegmentAssignmentActionsService {
    * then assigns them to `target` as a MOVE from `moveFrom`.
    */
   reassignAll(
-    placements: PlacementToRemove[],
     target: SegmentNodeRef,
     personId: string,
     moveFrom: { instanceId: string; nodeId: string },
   ): void {
-    const toRemove = new Map(placements.map((p) => [p.assignmentId, p.instanceId]));
+    // Read from the live assignments, never from the roster: a swap keeps the assignment ids but
+    // exchanges their persons, so an id the roster listed for this person can now be someone else's.
     const snapshot = [...this.state.assignments()];
-    const removeIds = new Set(toRemove.keys());
+    const toRemove = snapshot.filter((a) => a.person.id === personId && !a.id.startsWith('temp-'));
+    const removeIds = new Set(toRemove.map((a) => a.id));
     this.state.assignments.update((list) => list.filter((a) => !removeIds.has(a.id)));
 
     this.state.trackMutation(
-      forkJoin(
-        Array.from(toRemove, ([assignmentId, instanceId]) => this.assignmentService.unassign(instanceId, assignmentId)),
-      ),
+      // forkJoin of nothing completes without emitting, so the assign below would never run.
+      toRemove.length
+        ? forkJoin(toRemove.map((a) => this.assignmentService.unassign(a.figureInstanceId, a.id)))
+        : of([]),
     ).subscribe({
       next: () => {
         this.assign(target, personId, moveFrom);
@@ -344,7 +340,7 @@ export class SegmentAssignmentActionsService {
   undo(): void {
     if (this.ws.isLocked() || !this.undoRedo.canUndo() || this.undoRedo.isBusy()) return;
     this.state.trackMutation(this.undoRedo.undo()).subscribe({
-      next: () => this.ws.reloadConflicts(),
+      next: () => this.reloadDerived(),
       error: () => this.toast.error("Error en desfer l'acció."),
     });
   }
@@ -353,9 +349,15 @@ export class SegmentAssignmentActionsService {
   redo(): void {
     if (this.ws.isLocked() || !this.undoRedo.canRedo() || this.undoRedo.isBusy()) return;
     this.state.trackMutation(this.undoRedo.redo()).subscribe({
-      next: () => this.ws.reloadConflicts(),
+      next: () => this.reloadDerived(),
       error: () => this.toast.error("Error en refer l'acció."),
     });
+  }
+
+  /** Who sits where changed: the conflict banner and the roster's placements are both stale. */
+  private reloadDerived(): void {
+    this.ws.reloadConflicts();
+    this.state.refreshPersonList();
   }
 
   // ── Swap ─────────────────────────────────────────────────────────────────
@@ -374,8 +376,7 @@ export class SegmentAssignmentActionsService {
 
     this.performSwap(instanceId, assignment1.id, assignment2.id).subscribe({
       next: () => {
-        // Fase 5: a swap can create/resolve a duplicate — keep the banner live.
-        this.ws.reloadConflicts();
+        this.reloadDerived();
         // Swap preserves both assignment ids server-side, so it's its own inverse:
         // running it again — whether via undo or redo — reverses/re-applies it identically.
         this.undoRedo.push({
@@ -452,8 +453,7 @@ export class SegmentAssignmentActionsService {
 
     applyCrossSwap(person2Id, person1Id).subscribe({
       next: () => {
-        // Fase 5: a cross-figure swap can create/resolve a duplicate — keep the banner live.
-        this.ws.reloadConflicts();
+        this.reloadDerived();
         this.undoRedo.push({
           type: 'SWAP',
           description: 'Intercanviar persones (figures diferents)',
