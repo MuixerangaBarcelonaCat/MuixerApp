@@ -28,9 +28,10 @@
       }
     </div>
     <lib-checkbox
+      #checkbox
       [ariaLabel]="push.isSubscribed() ? 'Desactivar notificacions' : 'Activar notificacions'"
       [ngModel]="push.isSubscribed()"
-      (ngModelChange)="toggle()"
+      (ngModelChange)="toggle(checkbox)"
     />
   </div>
 }

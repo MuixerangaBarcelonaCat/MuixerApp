@@ -19,11 +19,14 @@ export class PushSettingsComponent implements OnInit {
     await this.push.checkStatus();
   }
 
-  protected async toggle(): Promise<void> {
+  protected async toggle(checkbox: CheckboxComponent): Promise<void> {
     if (this.push.isSubscribed()) {
       await this.push.unsubscribe();
     } else {
       await this.push.requestPermissionAndSubscribe();
     }
+    // The click already ticked it. If the subscription failed, `isSubscribed` never changed, so
+    // `ngModel` has nothing to write back.
+    checkbox.writeValue(this.push.isSubscribed());
   }
 }
