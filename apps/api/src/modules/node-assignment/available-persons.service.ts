@@ -17,35 +17,9 @@ import {
   TagCategory,
 } from '@muixer/shared';
 import { xicallaSql } from '../person/xicalla.sql';
+import type { AvailablePerson, AvailablePersonPosition } from '@muixer/shared';
 
-interface AvailablePersonPositionDto {
-  id: string;
-  name: string;
-  slug: string;
-  color: string | null;
-  positionTypes: string[];
-  category: TagCategory;
-}
 
-export interface AvailablePersonDto {
-  id: string;
-  alias: string;
-  name: string;
-  firstSurname: string;
-  shoulderHeight: number | null;
-  /** Staff-only: feeds the workspace's Gènere display mode. Never part of AssignmentDetail (member projection). */
-  gender: Gender | null;
-  isXicalla: boolean;
-  notes: string | null;
-  notesEmoji: string | null;
-  attendanceStatus: AttendanceStatus;
-  nextPerformanceStatus: AttendanceStatus | null;
-  assignedPlacements: ConflictPlacement[];
-  assignedInTronc: boolean;
-  assignedInPinya: boolean;
-  conflictInSegment: boolean;
-  positions: AvailablePersonPositionDto[];
-}
 
 export interface AvailablePersonsQuery {
   search?: string;
@@ -74,7 +48,7 @@ export class AvailablePersonsService {
     eventId: string,
     segmentId: string,
     query: AvailablePersonsQuery = {},
-  ): Promise<AvailablePersonDto[]> {
+  ): Promise<AvailablePerson[]> {
     const event = await this.eventRepository.findOne({ where: { id: eventId } });
     if (!event) {
       throw new NotFoundException(`Event with ID ${eventId} not found`);

@@ -273,7 +273,7 @@ describe('ImportPinyaModalComponent', () => {
       sourceNodeId: null,
       isSnapshotted: true,
       isAdHoc: false,
-      createdById: null,
+      createdById: null, standsOnNodeIds: [],
     });
 
     beforeEach(() => {

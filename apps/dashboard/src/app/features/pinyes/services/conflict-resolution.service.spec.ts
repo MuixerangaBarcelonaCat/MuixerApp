@@ -36,7 +36,7 @@ const makeAssignment = (placement: ConflictPlacement, personId: string): Assignm
     climbIndicator: null,
     ringLevel: null,
     originNodeId: null,
-    sourceNodeId: null,
+    sourceNodeId: null, renglaPosition: null,
   },
   person: {
     id: personId,

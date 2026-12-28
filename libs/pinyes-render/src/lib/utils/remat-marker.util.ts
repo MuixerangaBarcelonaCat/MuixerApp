@@ -70,5 +70,6 @@ export function rematMarkerNode(figure: {
     isSnapshotted: false,
     isAdHoc: false,
     createdById: null,
+    standsOnNodeIds: [],
   };
 }

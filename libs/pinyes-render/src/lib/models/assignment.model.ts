@@ -4,6 +4,15 @@ export type {
 } from '@muixer/shared';
 
 import { FigureZone, Gender, ImportScope, TagCategory } from '@muixer/shared';
+import type * as Shared from '@muixer/shared';
+import type { AssignmentDetail, InstanceNodeItem } from '@muixer/shared';
+
+export type {
+  AssignmentNodeDetail,
+  AssignmentPersonDetail,
+  AssignmentDetail,
+  InstanceNodeItem,
+} from '@muixer/shared';
 import type { EventSegmentSummary as SharedEventSegmentSummary } from '@muixer/shared';
 
 export type AttendanceStatus = 'PENDENT' | 'ANIRE' | 'NO_VAIG' | 'ASSISTIT';
@@ -12,46 +21,6 @@ export type HeightMode = 'relative' | 'absolute';
 /** Adults confirmed for the event (pre- or post-attendance). */
 export function isConfirmedAttendance(status: AttendanceStatus): boolean {
   return status === 'ANIRE' || status === 'ASSISTIT';
-}
-
-export interface AssignmentNodeDetail {
-  id: string;
-  label: string;
-  zone: string;
-  z: number;
-  positionType: string | null;
-  sortOrder: number;
-  climbIndicator: string | null;
-  ringLevel: number | null;
-  originNodeId: string | null;
-  sourceNodeId: string | null;
-  renglaPosition?: number | null;
-}
-
-export interface AssignmentPersonDetail {
-  id: string;
-  alias: string;
-  name: string;
-  firstSurname: string;
-  shoulderHeight: number | null;
-  notes: string | null;
-  notesEmoji: string | null;
-}
-
-export interface AssignmentDetail {
-  id: string;
-  figureInstanceId: string;
-  node: AssignmentNodeDetail;
-  person: AssignmentPersonDetail;
-}
-
-export interface AvailablePersonPosition {
-  id: string;
-  name: string;
-  slug: string;
-  color: string | null;
-  category: TagCategory;
-  positionTypes: string[];
 }
 
 /** Minimal person data needed to render the hover card shown across person-panel, tronc-view and figure-canvas. */
@@ -78,31 +47,6 @@ export type AssignmentArea = 'TRONC' | 'PINYA' | 'DIRECTION';
 /** Ordered TRONC_TRONC → TRONC_PINYA → PINYA_PINYA. No severity: all three render identically. */
 export type SegmentConflictKind = 'TRONC_TRONC' | 'TRONC_PINYA' | 'PINYA_PINYA';
 
-/** One of a person's >1 placements within a conflicted segment. */
-export interface ConflictPlacement {
-  assignmentId: string;
-  figureInstanceId: string;
-  figureName: string;
-  nodeId: string;
-  nodeLabel: string | null;
-  zone: string;
-  /** The node's semantic type — e.g. `direccio-pinya`. Optional: not every fixture sets it. */
-  positionType?: string | null;
-  area: AssignmentArea;
-  z: number | null;
-  renglaPosition: number | null;
-  cordon: number | null;
-}
-
-/** A single person holding >1 placement within one segment. `placements` is ordered tronc-first. */
-export interface SegmentConflict {
-  personId: string;
-  personAlias: string;
-  placements: ConflictPlacement[];
-  kind: SegmentConflictKind;
-  suggestedRemovalAssignmentIds: string[];
-}
-
 /** The shared summary, with `conflictList` in this library's string-union conflict types. */
 export type EventSegmentSummary = Omit<SharedEventSegmentSummary, 'conflictList'> & {
   conflictList: SegmentConflict[];
@@ -112,48 +56,41 @@ export interface EventAssignmentSummary {
   segments: EventSegmentSummary[];
 }
 
-/** Dotació/conflict counters for a whole segment (over every assignment, not just conflicted ones). */
-export interface SegmentPeopleCounters {
-  assignmentCount: number;
-  distinctPersonCount: number;
-  tronc: { distinctPersonCount: number };
-  pinya: { distinctPersonCount: number };
-  conflictPersonCount: number;
+/** The shared types with string unions where the API sends an enum, as templates and fixtures use them. */
+export type ConflictPlacement = Omit<Shared.ConflictPlacement, 'zone' | 'positionType' | 'area'> & {
+  zone: string;
+  positionType?: string | null;
+  area: AssignmentArea;
+};
+
+export type SegmentConflict = Omit<Shared.SegmentConflict, 'placements' | 'kind'> & {
+  placements: ConflictPlacement[];
+  kind: SegmentConflictKind;
+};
+
+export type SegmentPeopleCounters = Omit<Shared.SegmentPeopleCounters, 'conflictsByKind'> & {
   conflictsByKind: Record<SegmentConflictKind, number>;
-}
+};
 
-/** Derived impact of writing to a TRONC/BASE node (D11). Returned by assign/swap; consumed from Phase 4. */
-export interface TroncChangeImpact {
+export type TroncChangeImpact = Omit<Shared.TroncChangeImpact, 'newConflicts'> & {
   newConflicts: SegmentConflict[];
-  freedPinyaNodeIds: string[];
-}
+};
 
-/** Response of `GET events/:eventId/segments/:segmentId/conflicts` (Phase 1). */
-export interface SegmentConflictsResponse {
+export type SegmentConflictsResponse = {
   data: SegmentConflict[];
   meta: SegmentPeopleCounters;
-}
+};
 
-export interface AvailablePerson {
-  id: string;
-  alias: string;
-  name: string;
-  firstSurname: string;
-  shoulderHeight: number | null;
-  /** Staff-only (the roster endpoint); drives the workspace's Gènere display mode. */
-  gender: Gender | null;
-  isXicalla: boolean;
-  notes: string | null;
-  notesEmoji: string | null;
+export type AvailablePersonPosition = Shared.AvailablePersonPosition;
+
+export type AvailablePerson = Omit<
+  Shared.AvailablePerson,
+  'attendanceStatus' | 'nextPerformanceStatus' | 'assignedPlacements'
+> & {
   attendanceStatus: AttendanceStatus;
   nextPerformanceStatus: AttendanceStatus | null;
-  /** All of this person's placements in the segment, ordered tronc-first (Phase 1). */
   assignedPlacements: ConflictPlacement[];
-  assignedInTronc: boolean;
-  assignedInPinya: boolean;
-  conflictInSegment: boolean;
-  positions: AvailablePersonPosition[];
-}
+};
 
 export interface FigureHistoryEntry {
   eventId: string;
@@ -222,31 +159,6 @@ export interface PendingOp {
   personId: string | null;
   /** Snapshot to revert to on failure */
   previousAssignments: AssignmentDetail[];
-}
-
-export interface InstanceNodeItem {
-  id: string;
-  label: string;
-  zone: string;
-  positionType: string | null;
-  x: number;
-  y: number;
-  z: number;
-  width: number;
-  height: number;
-  rotation: number;
-  color: string | null;
-  shape: string;
-  sortOrder: number;
-  climbIndicator: string | null;
-  ringLevel: number | null;
-  originNodeId: string | null;
-  renglaId: string | null;
-  renglaPosition: number | null;
-  sourceNodeId: string | null;
-  isSnapshotted: boolean;
-  isAdHoc: boolean;
-  createdById: string | null;
 }
 
 export interface CreateAdHocNodePayload {

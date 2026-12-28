@@ -7,6 +7,7 @@ import { generateUUID } from '../../../shared/utils/uuid.util';
 import { AssignmentStateService } from './assignment-state.service';
 import { NodeAssignmentService } from './node-assignment.service';
 import { SegmentWorkspaceStateService, WorkspaceInstance } from './segment-workspace-state.service';
+import { buildPinyaBuckets, pickAdjacentNode, pickNextAssignableNode } from '../utils/assignment-order.util';
 import { UndoRedoService, UndoableAction } from './undo-redo.service';
 
 /**
@@ -17,11 +18,34 @@ import { UndoRedoService, UndoableAction } from './undo-redo.service';
 export interface AssignmentActionsHost {
   select(ref: SegmentNodeRef): void;
   clearSelection(): void;
+  /** Show where an assignment sits, switching tab if it belongs to the other one. */
+  navigateTo(assignment: AssignmentDetail): void;
   advanceToNextEmptyNode(instanceId: string, justAssignedNodeId: string): void;
 }
 
 /** Length of the haptic bump when a move starts, in ms (a brief tick, like a native long press). */
 const MOVE_START_HAPTIC_MS = 15;
+
+/** How a tab walks a figure: which zones are its own, and in what order. */
+export interface NodeTraversal {
+  buckets: typeof buildPinyaBuckets;
+  includes: (zone: string) => boolean;
+}
+
+/** What the «ja està assignada» dialog needs to offer its three ways out. */
+export interface ReassignDialog {
+  personId: string;
+  personAlias: string;
+  oldInstanceId: string;
+  oldAssignmentId: string;
+  oldNodeId: string;
+  oldNodeLabel: string;
+  figureName: string;
+  targetInstanceId: string;
+  targetNodeId: string;
+  /** All of this person's placements in the segment, for the multi-placement dialog (Phase 3). */
+  placements: ConflictPlacement[];
+}
 
 /**
  * Assign / unassign / move / swap of persons on nodes, with optimistic updates,
@@ -152,6 +176,138 @@ export class SegmentAssignmentActionsService {
     return conflictRelevantPlacements(hypothetical, (p) => p).length >= 2;
   }
 
+  // ── Picking someone already placed ────────────────────────────────────────
+
+  readonly reassignDialog = signal<ReassignDialog | null>(null);
+
+  /**
+   * A person who already sits in `instanceId` was picked in the list: assign them again to the
+   * selected node, ask what to do when that would conflict, or just show where they are.
+   */
+  pickAssignedPerson(personId: string, instanceId: string, target: SegmentNodeRef | null): void {
+    const assignment = this.state
+      .assignments()
+      .find((a) => a.figureInstanceId === instanceId && a.person.id === personId);
+    if (!assignment) return;
+    if (!target) {
+      this.host?.navigateTo(assignment);
+      return;
+    }
+    // Domain rule (D-«direcció pinya»): a direcció-pinya placement never conflicts with a pinya
+    // placement of the same figure instance — assign directly, no dialog.
+    if (!this.wouldConflict(personId, target)) {
+      this.assign(target, personId);
+      return;
+    }
+    this.reassignDialog.set({
+      personId,
+      personAlias: assignment.person.alias || `${assignment.person.name} ${assignment.person.firstSurname}`,
+      oldInstanceId: instanceId,
+      oldAssignmentId: assignment.id,
+      oldNodeId: assignment.node.id,
+      oldNodeLabel: assignment.node.label,
+      // The figure the person is in now, not the one they'd move to (that's targetInstanceId).
+      figureName: this.instanceFor(instanceId)?.label ?? '',
+      targetInstanceId: target.slotId,
+      targetNodeId: target.nodeId,
+      placements: this.placementsForPerson(personId),
+    });
+  }
+
+  closeReassign(): void {
+    this.reassignDialog.set(null);
+  }
+
+  viewReassignSource(): void {
+    const dialog = this.takeDialog();
+    if (!dialog) return;
+    const assignment = this.state.assignments().find((a) => a.id === dialog.oldAssignmentId);
+    if (assignment) this.host?.navigateTo(assignment);
+  }
+
+  confirmReassign(): void {
+    const dialog = this.takeDialog();
+    if (!dialog) return;
+    this.reassignAll(
+      { slotId: dialog.targetInstanceId, nodeId: dialog.targetNodeId },
+      dialog.personId,
+      { instanceId: dialog.oldInstanceId, nodeId: dialog.oldNodeId },
+    );
+  }
+
+  /** D8 (Fase 5): keep both placements — the deliberate-friction path out of the dialog. */
+  assignAnyway(): void {
+    const dialog = this.takeDialog();
+    if (!dialog) return;
+    this.assign({ slotId: dialog.targetInstanceId, nodeId: dialog.targetNodeId }, dialog.personId);
+  }
+
+  private takeDialog(): ReassignDialog | null {
+    const dialog = this.reassignDialog();
+    this.reassignDialog.set(null);
+    return dialog;
+  }
+
+  // ── Picking and walking nodes ────────────────────────────────────────────
+
+  /** Puts a person picked in the list on the selected node, replacing whoever is there. */
+  assignSelected(ref: SegmentNodeRef, personId: string): void {
+    if (this.nodeFor(ref)?.zone === FigureZone.DECORATION) {
+      this.toast.error('Els nodes decoratius no es poden assignar.');
+      return;
+    }
+    const existing = this.assignmentFor(ref);
+    if (existing) {
+      this.unassignThenAssign(existing, ref, personId);
+    } else {
+      this.assign(ref, personId);
+    }
+  }
+
+  /** Selects the next empty node of the tab after an assignment, or clears the selection. */
+  selectNextEmpty(instanceId: string, afterNodeId: string, traversal: NodeTraversal): void {
+    const instance = this.instanceFor(instanceId);
+    if (!instance) return;
+    const assignedIds = new Set(
+      this.state.assignments().filter((a) => a.figureInstanceId === instanceId).map((a) => a.node.id),
+    );
+    const next = pickNextAssignableNode(
+      traversal.buckets(instance.nodes),
+      afterNodeId,
+      assignedIds,
+      this.walkableIds(instance, traversal),
+    );
+    if (next) {
+      this.host?.select({ slotId: instanceId, nodeId: next.id });
+    } else {
+      this.host?.clearSelection();
+    }
+  }
+
+  /** Selects the previous or next node of the tab, in the figure of `ref` or the focused one. */
+  selectAdjacent(ref: SegmentNodeRef | null, direction: 1 | -1, traversal: NodeTraversal): void {
+    const instanceId = ref?.slotId ?? this.ws.selectedInstanceId() ?? this.ws.instances()[0]?.instanceId;
+    if (!instanceId) return;
+    const instance = this.instanceFor(instanceId);
+    if (!instance) return;
+    const next = pickAdjacentNode(
+      traversal.buckets(instance.nodes),
+      ref?.nodeId ?? null,
+      direction,
+      this.walkableIds(instance, traversal),
+    );
+    if (next) this.host?.select({ slotId: instanceId, nodeId: next.id });
+  }
+
+  private walkableIds(instance: WorkspaceInstance, traversal: NodeTraversal): Set<string> {
+    return new Set(
+      this.ws
+        .visibleNodesFor(instance)
+        .filter((n) => n.zone !== FigureZone.DECORATION && traversal.includes(n.zone))
+        .map((n) => n.id),
+    );
+  }
+
   // ── Actions ──────────────────────────────────────────────────────────────
 
   /**
@@ -180,6 +336,7 @@ export class SegmentAssignmentActionsService {
         ringLevel: matchedNode?.ringLevel ?? null,
         originNodeId: matchedNode?.originNodeId ?? null,
         sourceNodeId: matchedNode?.sourceNodeId ?? null,
+        renglaPosition: matchedNode?.renglaPosition ?? null,
       },
       person: { id: personId, alias: '...', name: '', firstSurname: '', shoulderHeight: null, notes: null, notesEmoji: null },
     };
