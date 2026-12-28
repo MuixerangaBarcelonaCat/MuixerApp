@@ -2481,4 +2481,16 @@ describe('TroncViewComponent', () => {
       expect(component.getNodeAriaLabel(component.troncNodes()[0])).toBe('Segon: Marta, alçada +30, pendent, en conflicte');
     });
   });
+
+  // REMAT draws no base, but the second floor still stands on it.
+  it('keeps the links to bases it does not draw when analysing heights', () => {
+    const fixture = TestBed.createComponent(TroncViewComponent);
+    fixture.componentRef.setInput('troncNodes', [makeNode({ id: 's1', standsOnNodeIds: ['base-1'] })]);
+    fixture.componentRef.setInput('undrawnSupportNodes', [makeBaseNode()]);
+
+    const height = fixture.componentInstance.heightAnalysis().cumulativeByNodeId.get('s1');
+
+    expect(height).toEqual({ known: false, reason: 'unassigned' });
+    expect(fixture.componentInstance.sortedBases()).toEqual([]);
+  });
 });

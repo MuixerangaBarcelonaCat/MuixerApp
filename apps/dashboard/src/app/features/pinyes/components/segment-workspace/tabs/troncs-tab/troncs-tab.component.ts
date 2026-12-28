@@ -24,6 +24,7 @@ interface TroncFigure {
   troncNodes: TroncNodeItem[];
   baseNodes: TroncNodeItem[];
   directionNodes: TroncNodeItem[];
+  undrawnSupportNodes: TroncNodeItem[];
   color: string;
   /** The band behind the figure name at the top of its card. */
   band: FigureBand;
@@ -262,6 +263,10 @@ export class TroncsTabComponent implements OnInit {
           troncNodes: visible.filter((n) => n.zone === FigureZone.TRONC) as TroncNodeItem[],
           baseNodes: visible.filter(
             (n) => n.zone === FigureZone.BASE && isNodeVisibleByModeAndCordons(n, instance),
+          ) as TroncNodeItem[],
+          // REMAT draws no base, but the tronc's height links still point at it.
+          undrawnSupportNodes: instance.nodes.filter(
+            (n) => n.zone === FigureZone.BASE && !isNodeVisibleByModeAndCordons(n, instance),
           ) as TroncNodeItem[],
           directionNodes: visible.filter(
             (n) => n.zone === FigureZone.DIRECTION,

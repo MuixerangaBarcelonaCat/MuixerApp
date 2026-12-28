@@ -153,3 +153,15 @@ describe('isNodeVisibleByModeAndCordons', () => {
     expect(isNodeVisibleByModeAndCordons({ zone: FigureZone.PINYA, renglaPosition: null }, opts({ numberOfCordons: 1 }))).toBe(true);
   });
 });
+
+describe('isNodeVisibleByModeAndCordons — pinya without rengla', () => {
+  const opts = { figureMode: FigureMode.COMPLETA, numberOfCordons: 1, cordonsObertsEnabled: true };
+
+  it('keeps a node whose rengla is null, whatever position it still carries', () => {
+    expect(isNodeVisibleByModeAndCordons({ zone: FigureZone.PINYA, renglaId: null, renglaPosition: 3 }, opts)).toBe(true);
+  });
+
+  it('caps a node of a rengla', () => {
+    expect(isNodeVisibleByModeAndCordons({ zone: FigureZone.PINYA, renglaId: 'r1', renglaPosition: 3 }, opts)).toBe(false);
+  });
+});

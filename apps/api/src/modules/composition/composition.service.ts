@@ -11,6 +11,7 @@ import { UpdateCompositionDto } from './dto/update-composition.dto';
 import { CompositionFilterDto } from './dto/composition-filter.dto';
 import { FigureNodeItem } from '../figure/figure-template.service';
 import { loadTroncProfiles } from '../figure/tronc-profile.util';
+import { pickNodeLook } from '../figure/node-fields.util';
 
 // ─── Response interfaces ────────────────────────────────────────────────────
 
@@ -288,20 +289,7 @@ export class CompositionService {
         direction: template.direction,
         nodes: allNodes.map((n) => ({
           id: n.id,
-          label: n.label,
-          zone: n.zone,
-          positionType: n.positionType,
-          x: n.x,
-          y: n.y,
-          z: n.z,
-          width: n.width,
-          height: n.height,
-          rotation: n.rotation,
-          color: n.color,
-          shape: n.shape,
-          sortOrder: n.sortOrder,
-          climbIndicator: n.climbIndicator,
-          ringLevel: n.ringLevel,
+          ...pickNodeLook(n),
           originNodeId: n.originNodeId,
           renglaId: n.renglaId,
           renglaPosition: n.renglaPosition,

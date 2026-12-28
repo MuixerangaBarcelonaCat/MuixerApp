@@ -22,6 +22,7 @@ import { CreateRenglaDto } from './dto/create-rengla.dto';
 import { SaveFromInstanceDto } from './dto/save-from-instance.dto';
 import { FigureZone, sanitizeStandsOn } from '@muixer/shared';
 import { computeTroncProfileFromNodes, loadTroncProfiles } from './tronc-profile.util';
+import { pickNodeLook } from './node-fields.util';
 
 // ─── Response interfaces ────────────────────────────────────────────────────
 
@@ -416,18 +417,10 @@ export class FigureTemplateService {
 
   private instanceNodeToCreateDto(n: InstanceNode): CreateFigureNodeDto {
     return {
-      label: n.label,
-      zone: n.zone,
+      // `originNodeId` is left out: on an ad-hoc instance node it holds another instance node's id.
+      ...pickNodeLook(n),
       positionType: n.positionType ?? undefined,
-      x: n.x,
-      y: n.y,
-      z: n.z,
-      width: n.width,
-      height: n.height,
-      rotation: n.rotation,
       color: n.color ?? undefined,
-      shape: n.shape,
-      sortOrder: n.sortOrder,
       climbIndicator: n.climbIndicator ?? undefined,
       ringLevel: n.ringLevel ?? undefined,
       renglaId: n.renglaId ?? undefined,
@@ -704,18 +697,9 @@ export class FigureTemplateService {
 function nodeToCreateDto(node: FigureNode): CreateFigureNodeDto {
   return {
     id: node.id,
-    label: node.label,
-    zone: node.zone,
+    ...pickNodeLook(node),
     positionType: node.positionType ?? undefined,
-    x: node.x,
-    y: node.y,
-    z: node.z,
-    width: node.width,
-    height: node.height,
-    rotation: node.rotation,
     color: node.color ?? undefined,
-    shape: node.shape,
-    sortOrder: node.sortOrder,
     climbIndicator: node.climbIndicator ?? undefined,
     ringLevel: node.ringLevel ?? undefined,
     originNodeId: node.originNodeId ?? undefined,
@@ -729,20 +713,7 @@ function nodeToCreateDto(node: FigureNode): CreateFigureNodeDto {
 function nodeToItem(node: FigureNode): FigureNodeItem {
   return {
     id: node.id,
-    label: node.label,
-    zone: node.zone,
-    positionType: node.positionType,
-    x: node.x,
-    y: node.y,
-    z: node.z,
-    width: node.width,
-    height: node.height,
-    rotation: node.rotation,
-    color: node.color,
-    shape: node.shape,
-    sortOrder: node.sortOrder,
-    climbIndicator: node.climbIndicator,
-    ringLevel: node.ringLevel,
+    ...pickNodeLook(node),
     originNodeId: node.originNodeId,
     renglaId: node.renglaId,
     renglaPosition: node.renglaPosition,
