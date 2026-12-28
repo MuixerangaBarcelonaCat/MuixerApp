@@ -101,6 +101,8 @@ export function isNodeVisibleByModeAndCordons(
     zone: FigureZone | string;
     positionType?: string | null;
     renglaPosition?: number | null;
+    /** `null` = the node belongs to no rengla, so the cordon cap never applies to it. */
+    renglaId?: string | null;
   },
   opts: {
     figureMode: FigureMode | string;
@@ -112,7 +114,7 @@ export function isNodeVisibleByModeAndCordons(
   if (node.zone !== FigureZone.PINYA) return true;
   if (opts.figureMode === FigureMode.REMAT || opts.figureMode === FigureMode.NETA) return false;
   if (node.positionType === 'cordo-obert') return opts.cordonsObertsEnabled;
-  if (opts.numberOfCordons === null) return true;
+  if (opts.numberOfCordons === null || node.renglaId === null) return true;
   return node.renglaPosition === null || node.renglaPosition === undefined
     ? true
     : node.renglaPosition <= opts.numberOfCordons;

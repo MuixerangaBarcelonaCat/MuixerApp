@@ -134,6 +134,8 @@ export class TroncViewComponent {
 
   /** BASE-zone nodes (z=0, intersection with pinya). Positioned by sortOrder index in tronc view. */
   readonly baseNodes = input<TroncNodeItem[]>([]);
+  /** Nodes this view doesn't draw (the base in REMAT) that the drawn ones still stand on. */
+  readonly undrawnSupportNodes = input<TroncNodeItem[]>([]);
 
   readonly assignments = input<AssignmentDetail[]>([]);
   readonly selectedNodeId = input<string | null>(null);
@@ -327,7 +329,7 @@ export class TroncViewComponent {
   /** Cumulative heights, floor spreads and uneven supporters — see `tronc-height.util`. */
   readonly heightAnalysis = computed(() =>
     analyzeTroncHeights(
-      [...this.troncNodes(), ...this.baseNodes()].map((n) => ({
+      [...this.troncNodes(), ...this.baseNodes(), ...this.undrawnSupportNodes()].map((n) => ({
         id: n.id,
         zone: n.zone as FigureZone,
         z: n.z,

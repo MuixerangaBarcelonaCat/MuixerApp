@@ -31,6 +31,7 @@ class StubTroncView {
   readonly instanceId = input<string>('');
   readonly troncNodes = input<TroncNodeItem[]>([]);
   readonly baseNodes = input<TroncNodeItem[]>([]);
+  readonly undrawnSupportNodes = input<TroncNodeItem[]>([]);
   readonly directionNodes = input<TroncNodeItem[]>([]);
   readonly assignments = input<AssignmentDetail[]>([]);
   readonly conflictPersonIds = input<Set<string>>(new Set());
@@ -381,6 +382,8 @@ describe('TroncsTabComponent', () => {
       const stub = troncStubs()[0];
       expect(stub.troncNodes().map((n) => n.id)).toEqual(['t1']);
       expect(stub.baseNodes().map((n) => n.id)).toEqual([]);
+      // Not drawn, but still handed over: the tronc's height links point at it.
+      expect(stub.undrawnSupportNodes().map((n) => n.id)).toEqual(['b1']);
     });
   });
 
