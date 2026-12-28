@@ -1,4 +1,4 @@
-import { FigureCanvasComponent, SegmentNodeRef, targetTabForZone, AssignmentDetail, AttendanceStatus, AvailablePerson, AvailablePersonPosition, ConflictPlacement, NodeLegendComponent, DisplayModeKeyComponent, heightDomain, personDisplayFacts } from '@muixer/pinyes-render';
+import { FigureCanvasComponent, SegmentNodeRef, targetTabForZone, AssignmentDetail, AttendanceStatus, AvailablePerson, AvailablePersonPosition, NodeLegendComponent, DisplayModeKeyComponent, heightDomain, personDisplayFacts } from '@muixer/pinyes-render';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -21,22 +21,22 @@ import { DisplayModeSwitcherComponent, displayModeForKey } from '../../../displa
 import { AlreadyAssignedDialogComponent } from '../../../already-assigned-dialog/already-assigned-dialog.component';
 import { SegmentWorkspaceStateService, WorkspaceInstance } from '../../../../services/segment-workspace-state.service';
 import { AssignmentStateService } from '../../../../services/assignment-state.service';
-import { SegmentAssignmentActionsService } from '../../../../services/segment-assignment-actions.service';
+import { SegmentAssignmentActionsService, NodeTraversal } from '../../../../services/segment-assignment-actions.service';
 import { ToastService, ButtonComponent, ModalComponent } from '@muixer/ui';
 import { LayoutService } from '../../../../../../core/services/layout.service';
 import { UndoRedoService } from '../../../../services/undo-redo.service';
 import { FigureZone, EventPhase, Gender } from '@muixer/shared';
 import {
   buildPinyaBuckets,
-  pickAdjacentNode,
-  pickNextAssignableNode,
-} from '../../../../utils/assignment-order.util';
+  } from '../../../../utils/assignment-order.util';
 
 /**
  * Pinyes tab of the segment workspace: every figure of the segment on one
  * canvas at its distributed position, with person assignment. Ad-hoc node
  * creation/editing lives in the "Nodes extra" tab.
  */
+const TRAVERSAL: NodeTraversal = { buckets: buildPinyaBuckets, includes: (zone) => zone !== FigureZone.TRONC };
+
 @Component({
   selector: 'app-pinyes-tab',
   standalone: true,
@@ -89,6 +89,7 @@ export class PinyesTabComponent implements OnInit {
     this.actions.attach({
       select: (ref) => this.select(ref),
       clearSelection: () => this.clearSelection(),
+      navigateTo: (assignment) => this.navigateToAssignment(assignment),
       advanceToNextEmptyNode: (instanceId, nodeId) => this.advanceToNextEmptyNode(instanceId, nodeId),
     });
 
@@ -141,19 +142,7 @@ export class PinyesTabComponent implements OnInit {
     this.actions.startMove(ref);
   }
 
-  readonly reassignDialog = signal<{
-    personId: string;
-    personAlias: string;
-    oldInstanceId: string;
-    oldAssignmentId: string;
-    oldNodeId: string;
-    oldNodeLabel: string;
-    figureName: string;
-    targetInstanceId: string;
-    targetNodeId: string;
-    /** All of this person's placements in the segment, for the multi-placement dialog (Phase 3). */
-    placements: ConflictPlacement[];
-  } | null>(null);
+  readonly reassignDialog = this.actions.reassignDialog;
 
   readonly attendanceMap = computed(
     () => this.state.attendanceRegistry() as Map<string, AttendanceStatus>,
@@ -328,98 +317,32 @@ export class PinyesTabComponent implements OnInit {
     if (this.ws.isLocked()) return;
     this.personPickerOpen.set(false);
     const ref = this.selectedRef();
-
     if (!ref) {
       this.state.setSelectedPersonId(person.id);
       return;
     }
-
-    const node = this.nodeFor(ref);
-    if (node?.zone === FigureZone.DECORATION) {
-      this.toast.error('Els nodes decoratius no es poden assignar.');
-      return;
-    }
-
-    const existing = this.assignmentFor(ref);
-    if (existing) {
-      this.actions.unassignThenAssign(existing, ref, person.id);
-    } else {
-      this.actions.assign(ref, person.id);
-    }
+    this.actions.assignSelected(ref, person.id);
   }
 
   onAssignedPersonSelected(event: { personId: string; instanceId: string }): void {
     this.personPickerOpen.set(false);
-    // Collect every placement of this person in this instance instead of a single
-    // arbitrary `.find()` (§2). Today the per-instance unique constraint means at most
-    // one, so `[0]` matches the old behaviour; from Fase 4 on the full list is consumed.
-    const matches = this.state
-      .assignments()
-      .filter((a) => a.figureInstanceId === event.instanceId && a.person.id === event.personId);
-    const assignment = matches[0];
-    if (!assignment) return;
-
-    const targetRef = this.selectedRef();
-    if (targetRef) {
-      if (!this.actions.wouldConflict(event.personId, targetRef)) {
-        // Domain rule (D-«direcció pinya»): a direcció-pinya placement never conflicts with a
-        // pinya placement of the same figure instance — assign directly, no dialog.
-        this.actions.assign(targetRef, event.personId);
-        return;
-      }
-
-      // figureName is shown as "X ja és <node> a <figureName>" — the figure the
-      // person is CURRENTLY in, not the one they'd move to (that's targetInstanceId).
-      const currentInstance = this.instanceFor(event.instanceId);
-      this.reassignDialog.set({
-        personId: event.personId,
-        personAlias:
-          assignment.person.alias || `${assignment.person.name} ${assignment.person.firstSurname}`,
-        oldInstanceId: event.instanceId,
-        oldAssignmentId: assignment.id,
-        oldNodeId: assignment.node.id,
-        oldNodeLabel: assignment.node.label,
-        figureName: currentInstance?.label ?? '',
-        targetInstanceId: targetRef.slotId,
-        targetNodeId: targetRef.nodeId,
-        placements: this.actions.placementsForPerson(event.personId),
-      });
-      return;
-    }
-
-    this.navigateToAssignment(assignment);
+    this.actions.pickAssignedPerson(event.personId, event.instanceId, this.selectedRef());
   }
 
   onReassignDialogClosed(): void {
-    this.reassignDialog.set(null);
+    this.actions.closeReassign();
   }
 
   onReassignDialogView(): void {
-    const dialog = this.reassignDialog();
-    if (!dialog) return;
-    this.reassignDialog.set(null);
-    const assignment = this.state.assignments().find((a) => a.id === dialog.oldAssignmentId);
-    if (assignment) this.navigateToAssignment(assignment);
+    this.actions.viewReassignSource();
   }
 
   onReassignDialogConfirm(): void {
-    const dialog = this.reassignDialog();
-    if (!dialog) return;
-    this.reassignDialog.set(null);
-
-    this.actions.reassignAll(
-      { slotId: dialog.targetInstanceId, nodeId: dialog.targetNodeId },
-      dialog.personId,
-      { instanceId: dialog.oldInstanceId, nodeId: dialog.oldNodeId },
-    );
+    this.actions.confirmReassign();
   }
 
-  /** D8 (Fase 5): keep both placements — the deliberate-friction path out of the dialog. */
   onReassignDialogAssignAnyway(): void {
-    const dialog = this.reassignDialog();
-    if (!dialog) return;
-    this.reassignDialog.set(null);
-    this.actions.assign({ slotId: dialog.targetInstanceId, nodeId: dialog.targetNodeId }, dialog.personId);
+    this.actions.assignAnyway();
   }
 
   onUnassign(assignment: AssignmentDetail): void {
@@ -478,25 +401,7 @@ export class PinyesTabComponent implements OnInit {
       this.clearSelection();
       return;
     }
-    const instance = this.instanceFor(instanceId);
-    if (!instance) return;
-
-    const visibleIds = new Set(this.ws.visibleNodesFor(instance).map((n) => n.id));
-    const assignedIds = new Set(
-      this.state
-        .assignments()
-        .filter((a) => a.figureInstanceId === instanceId)
-        .map((a) => a.node.id),
-    );
-
-    const buckets = buildPinyaBuckets(instance.nodes);
-    const next = pickNextAssignableNode(buckets, justAssignedNodeId, assignedIds, visibleIds);
-    if (next) {
-      this.select({ slotId: instanceId, nodeId: next.id });
-    } else {
-      this.selectedRef.set(null);
-      this.state.setSelectedNodeId(null);
-    }
+    this.actions.selectNextEmpty(instanceId, justAssignedNodeId, TRAVERSAL);
   }
 
   /**
@@ -505,23 +410,6 @@ export class PinyesTabComponent implements OnInit {
    * every visible node (assigned nodes included). Wraps around at both ends.
    */
   navigateAdjacent(direction: 1 | -1): void {
-    const ref = this.selectedRef();
-    const instanceId = ref?.slotId ?? this.ws.selectedInstanceId() ?? this.ws.instances()[0]?.instanceId;
-    if (!instanceId) return;
-    const instance = this.instanceFor(instanceId);
-    if (!instance) return;
-
-    const visibleIds = new Set(
-      this.ws
-        .visibleNodesFor(instance)
-        .filter((n) => n.zone !== FigureZone.DECORATION && n.zone !== FigureZone.TRONC)
-        .map((n) => n.id),
-    );
-    const buckets = buildPinyaBuckets(instance.nodes);
-    const currentId = ref?.slotId === instanceId ? ref.nodeId : null;
-    const next = pickAdjacentNode(buckets, currentId, direction, visibleIds);
-    if (next) {
-      this.select({ slotId: instanceId, nodeId: next.id });
-    }
+    this.actions.selectAdjacent(this.selectedRef(), direction, TRAVERSAL);
   }
 }

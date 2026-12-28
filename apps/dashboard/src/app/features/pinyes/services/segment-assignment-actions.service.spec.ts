@@ -61,7 +61,7 @@ const makeAssignment = (
     climbIndicator: null,
     ringLevel: null,
     originNodeId: null,
-    sourceNodeId: null,
+    sourceNodeId: null, renglaPosition: null,
   },
   person: {
     id: personId,
@@ -80,7 +80,7 @@ describe('SegmentAssignmentActionsService', () => {
   let service: SegmentAssignmentActionsService;
   let state: AssignmentStateService;
   let undoRedo: UndoRedoService;
-  let host: { select: MockFn; clearSelection: MockFn; advanceToNextEmptyNode: MockFn };
+  let host: { select: MockFn; clearSelection: MockFn; navigateTo: MockFn; advanceToNextEmptyNode: MockFn };
   let ws: {
     isLocked: ReturnType<typeof signal<boolean>>;
     instances: ReturnType<typeof signal<WorkspaceInstance[]>>;
@@ -113,7 +113,7 @@ describe('SegmentAssignmentActionsService', () => {
       swap: vi.fn(),
     };
     toast = { success: vi.fn(), error: vi.fn() };
-    host = { select: vi.fn(), clearSelection: vi.fn(), advanceToNextEmptyNode: vi.fn() };
+    host = { select: vi.fn(), clearSelection: vi.fn(), navigateTo: vi.fn(), advanceToNextEmptyNode: vi.fn() };
 
     TestBed.configureTestingModule({
       providers: [

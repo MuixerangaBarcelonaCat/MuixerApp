@@ -7,7 +7,7 @@ import { PINYA_NODE_PRESETS } from '@muixer/shared';
 const makeAssignment = (nodeId = 'node-1', personId = 'person-1'): AssignmentDetail => ({
   id: 'assignment-1',
   figureInstanceId: 'instance-1',
-  node: { id: nodeId, label: 'pd4-1', zone: 'TRONC', z: 1, positionType: 'pd4', sortOrder: 0, climbIndicator: null, ringLevel: null, originNodeId: null, sourceNodeId: null },
+  node: { id: nodeId, label: 'pd4-1', zone: 'TRONC', z: 1, positionType: 'pd4', sortOrder: 0, climbIndicator: null, ringLevel: null, originNodeId: null, sourceNodeId: null, renglaPosition: null },
   person: { id: personId, alias: 'Pepet', name: 'Pere', firstSurname: 'Garcia', shoulderHeight: 140, notes: null, notesEmoji: null },
 });
 
@@ -233,6 +233,7 @@ describe('AssignmentStateService', () => {
       isSnapshotted: true,
       isAdHoc,
       createdById: isAdHoc ? 'user-1' : null,
+      standsOnNodeIds: [],
     });
 
     it('returns empty when no nodes', () => {

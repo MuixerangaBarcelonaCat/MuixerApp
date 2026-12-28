@@ -53,6 +53,7 @@ import { EventSegment } from '../event-segment/entities/event-segment.entity';
 import { Event } from '../event/event.entity';
 import { CollaSettingsService } from '../colla-settings/colla-settings.service';
 import { lockWindow } from '../../common/utils/lock.util';
+import type { AssignmentDetail, InstanceNodeItem } from '@muixer/shared';
 
 // ─── Response interfaces ────────────────────────────────────────────────────
 
@@ -70,33 +71,6 @@ export class AssignConflictException extends ConflictException {
   }
 }
 
-export interface AssignmentDetail {
-  id: string;
-  figureInstanceId: string;
-  node: {
-    id: string;
-    label: string;
-    zone: string;
-    z: number;
-    positionType: string | null;
-    sortOrder: number;
-    climbIndicator: string | null;
-    ringLevel: number | null;
-    originNodeId: string | null;
-    sourceNodeId: string | null;
-    renglaPosition: number | null;
-  };
-  person: {
-    id: string;
-    alias: string;
-    name: string;
-    firstSurname: string;
-    shoulderHeight: number | null;
-    notes: string | null;
-    notesEmoji: string | null;
-  };
-}
-
 /** One placement of a person involved in a cross-segment move conflict. */
 interface MoveConflictPlacement {
   assignmentId: string;
@@ -110,32 +84,6 @@ export interface SegmentMoveConflict {
   placements: MoveConflictPlacement[];
   /** Drives ordering and the one-tap suggestion (§4.1), not the visual style. */
   kind: SegmentConflictKind;
-}
-
-export interface InstanceNodeResponse {
-  id: string;
-  sourceNodeId: string | null;
-  originNodeId: string | null;
-  label: string;
-  zone: string;
-  positionType: string | null;
-  x: number;
-  y: number;
-  z: number;
-  width: number;
-  height: number;
-  rotation: number;
-  color: string | null;
-  shape: string;
-  sortOrder: number;
-  climbIndicator: string | null;
-  ringLevel: number | null;
-  renglaId: string | null;
-  renglaPosition: number | null;
-  standsOnNodeIds: string[];
-  isSnapshotted: boolean;
-  isAdHoc: boolean;
-  createdById: string | null;
 }
 
 export interface FigureHistoryEntry {
@@ -256,7 +204,7 @@ function toAssignmentDetail(assignment: NodeAssignment): AssignmentDetail {
   };
 }
 
-function instanceNodeToResponse(node: InstanceNode): InstanceNodeResponse {
+function instanceNodeToResponse(node: InstanceNode): InstanceNodeItem {
   return {
     id: node.id,
     sourceNodeId: node.sourceNodeId,
@@ -284,7 +232,7 @@ function instanceNodeToResponse(node: InstanceNode): InstanceNodeResponse {
   };
 }
 
-function figureNodeToResponse(node: FigureNode): InstanceNodeResponse {
+function figureNodeToResponse(node: FigureNode): InstanceNodeItem {
   return {
     id: node.id,
     sourceNodeId: null,
@@ -346,7 +294,7 @@ export class NodeAssignmentService {
 
   // ── B.4 — Instance nodes (live template or snapshot) ──────────────────────
 
-  async getInstanceNodes(instanceId: string): Promise<InstanceNodeResponse[]> {
+  async getInstanceNodes(instanceId: string): Promise<InstanceNodeItem[]> {
     const instance = await this.figureInstanceRepository.findOne({
       where: { id: instanceId },
       relations: ['figureTemplate'],
@@ -355,7 +303,7 @@ export class NodeAssignmentService {
       throw new NotFoundException(`FigureInstance with ID ${instanceId} not found`);
     }
 
-    let allNodes: InstanceNodeResponse[];
+    let allNodes: InstanceNodeItem[];
 
     if (instance.snapshotted) {
       const nodes = await this.instanceNodeRepository.find({
@@ -387,8 +335,8 @@ export class NodeAssignmentService {
    * prev/next swipe of every member's device during an actuació, so the per-instance
    * version made the cost of one segment grow with the number of figures in it.
    */
-  async getNodesByInstances(instanceIds: string[]): Promise<Map<string, InstanceNodeResponse[]>> {
-    const byInstance = new Map<string, InstanceNodeResponse[]>();
+  async getNodesByInstances(instanceIds: string[]): Promise<Map<string, InstanceNodeItem[]>> {
+    const byInstance = new Map<string, InstanceNodeItem[]>();
     if (instanceIds.length === 0) return byInstance;
 
     const instances = await this.figureInstanceRepository.find({
@@ -479,7 +427,7 @@ export class NodeAssignmentService {
   async getSegmentAssignmentState(
     eventId: string,
     segmentId: string,
-  ): Promise<{ instanceId: string; nodes: InstanceNodeResponse[]; assignments: AssignmentDetail[] }[]> {
+  ): Promise<{ instanceId: string; nodes: InstanceNodeItem[]; assignments: AssignmentDetail[] }[]> {
     const instances = await this.figureInstanceRepository.find({
       where: { segment: { id: segmentId, event: { id: eventId } } },
       select: { id: true },
@@ -2029,7 +1977,7 @@ export class NodeAssignmentService {
     instanceId: string,
     dto: CreateAdHocNodeDto,
     userId: string,
-  ): Promise<InstanceNodeResponse> {
+  ): Promise<InstanceNodeItem> {
     await this.checkEventLock(instanceId);
 
     const instance = await this.figureInstanceRepository.findOne({
@@ -2096,7 +2044,7 @@ export class NodeAssignmentService {
     instanceId: string,
     nodeId: string,
     dto: UpdateAdHocNodeDto,
-  ): Promise<InstanceNodeResponse> {
+  ): Promise<InstanceNodeItem> {
     await this.checkEventLock(instanceId);
 
     const node = await this.instanceNodeRepository.findOne({
@@ -2267,3 +2215,5 @@ export function hiddenZonesForFigureModeChange(figureMode: FigureMode | string):
   if (figureMode === FigureMode.NETA) return [FigureZone.PINYA];
   return [];
 }
+
+export type { AssignmentDetail, InstanceNodeItem };
