@@ -1,7 +1,8 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { PushSubscriptionStatus } from '@muixer/shared';
+import { ToastService } from '@muixer/ui';
 
 const PUSH_DISMISSED_KEY = 'muixer_push_dismissed_at';
 const PUSH_DISMISS_DAYS = 7;
@@ -16,6 +17,7 @@ export const PUSH_HOST_MOVED_KEY = 'muixer_push_host_moved';
 @Injectable({ providedIn: 'root' })
 export class PushSubscriptionService {
   private readonly http = inject(HttpClient);
+  private readonly toast = inject(ToastService);
 
   private readonly _permission = signal<NotificationPermission>(this.readPermission());
   private readonly _isSubscribed = signal(false);
@@ -84,22 +86,37 @@ export class PushSubscriptionService {
   async unsubscribe(): Promise<void> {
     this.setItem(PUSH_OPTED_OUT_KEY, 'true');
     const registration = await navigator.serviceWorker.ready;
-    const existing = await registration.pushManager.getSubscription();
-    if (!existing) {
-      this._isSubscribed.set(false);
-      this._deviceCount.set(0);
-      return;
-    }
+    await this.dropDevice(await registration.pushManager.getSubscription());
+  }
 
-    const endpoint = existing.endpoint;
-    await existing.unsubscribe();
-
+  /**
+   * Called on logout, while the session is still valid, so the next person on a shared device
+   * doesn't get this account's pushes. Not an opt-out: the next sign-in re-subscribes on its own.
+   * Never rejects — logout must always go through.
+   */
+  async releaseDevice(): Promise<void> {
     try {
-      await firstValueFrom(
-        this.http.delete('/api/me/push-subscriptions', { body: { endpoint } }),
-      );
+      // getRegistration, not `ready`: `ready` never settles when no worker is registered.
+      const registration = await navigator.serviceWorker.getRegistration();
+      await this.dropDevice(await registration?.pushManager.getSubscription());
     } catch {
-      // Already unsubscribed client-side; backend will deactivate eventually.
+      // Nothing to do: the API deactivates a dead endpoint on the next send (410).
+    }
+  }
+
+  private async dropDevice(existing: PushSubscription | null | undefined): Promise<void> {
+    if (existing) {
+      const endpoint = existing.endpoint;
+      // Independent steps: if the browser refuses, the API must still stop sending to this endpoint.
+      await existing.unsubscribe().catch(() => false);
+
+      try {
+        await firstValueFrom(
+          this.http.delete('/api/me/push-subscriptions', { body: { endpoint } }),
+        );
+      } catch {
+        // Already unsubscribed client-side; backend will deactivate eventually.
+      }
     }
 
     this._isSubscribed.set(false);
@@ -116,11 +133,14 @@ export class PushSubscriptionService {
     this._dismissedAt.set(now);
   }
 
-  /** `silent`: startup sync, not asked by the member — the API won't re-enable a device that was removed. */
+  /**
+   * `silent`: startup sync, not asked by the member — the API won't re-enable a device that was
+   * removed, and a failure isn't reported.
+   */
   private async subscribeAndRegister(silent = false): Promise<boolean> {
     try {
       const vapidKey = await this.getVapidPublicKey();
-      if (!vapidKey) return false;
+      if (!vapidKey) throw new Error('No VAPID public key');
 
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.subscribe({
@@ -152,9 +172,18 @@ export class PushSubscriptionService {
       this._isSubscribed.set(true);
       this._deviceCount.update((n) => n + 1);
       return true;
-    } catch {
+    } catch (err) {
+      if (!silent) this.toast.error(this.subscribeErrorMessage(err));
       return false;
     }
+  }
+
+  /** The API explains its 4xx in Catalan (e.g. no linked member); browser, network and 5xx errors don't. */
+  private subscribeErrorMessage(err: unknown): string {
+    if (err instanceof HttpErrorResponse && err.status < 500 && typeof err.error?.message === 'string') {
+      return err.error.message;
+    }
+    return "No s'han pogut activar les notificacions. Torneu a provar-ho més tard.";
   }
 
   private async getVapidPublicKey(): Promise<string | null> {

@@ -55,9 +55,9 @@ export class PushNotificationCronService {
   /** Daily at 03:00: purge stale subscriptions to keep the table clean. */
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async cleanupStaleSubscriptions(): Promise<void> {
-    const { inactive, neverUsed } = await this.subscriptionService.cleanupStale();
-    if (inactive > 0 || neverUsed > 0) {
-      this.logger.log(`Subscription cleanup: ${inactive} inactive, ${neverUsed} never-used removed`);
+    const neverUsed = await this.subscriptionService.cleanupStale();
+    if (neverUsed > 0) {
+      this.logger.log(`Subscription cleanup: ${neverUsed} never-used removed`);
     }
   }
 }

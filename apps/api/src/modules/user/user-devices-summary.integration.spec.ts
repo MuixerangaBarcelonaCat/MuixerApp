@@ -129,6 +129,15 @@ describe('UserService.findDevicesSummary (integration)', () => {
     expect(data[0].lastAccessAt).not.toBeNull();
   });
 
+  it('counts no devices for a deactivated account, which receives nothing', async () => {
+    const user = await seedUser('baixa', { isActive: false });
+    await seedPush(user, { lastUsedAt: ago(HOUR) });
+
+    const { data } = await service.findDevicesSummary({});
+
+    expect(data[0]).toMatchObject({ activeDevices: 0, lastPushAt: null });
+  });
+
   it('reports a pending or an expired invite, and none once accepted', async () => {
     const pending = await seedUser('pendent', {
       isActive: false,

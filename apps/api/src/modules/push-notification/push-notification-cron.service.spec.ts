@@ -73,7 +73,7 @@ describe('PushNotificationCronService', () => {
 
   describe('cleanupStaleSubscriptions', () => {
     it('calls cleanupStale on the subscription service', async () => {
-      subscriptionService.cleanupStale.mockResolvedValue({ inactive: 5, neverUsed: 2 });
+      subscriptionService.cleanupStale.mockResolvedValue(2);
       await service.cleanupStaleSubscriptions();
       expect(subscriptionService.cleanupStale).toHaveBeenCalled();
     });

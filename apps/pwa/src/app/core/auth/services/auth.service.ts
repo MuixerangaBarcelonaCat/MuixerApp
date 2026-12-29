@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { catchError, finalize, map, Observable, of, share, tap } from 'rxjs';
+import { catchError, finalize, from, map, Observable, of, share, switchMap, tap } from 'rxjs';
 import {
   AuthResponse,
   ClientType,
@@ -12,6 +12,7 @@ import {
 } from '@muixer/shared';
 import { ToastService } from '@muixer/ui';
 import { InstallPromptService } from '../../../shared/services/install-prompt.service';
+import { PushSubscriptionService } from '../../services/push-subscription.service';
 import { environment } from '../../../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
@@ -20,6 +21,7 @@ export class AuthService {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly installPrompt = inject(InstallPromptService);
+  private readonly push = inject(PushSubscriptionService);
 
   /**
    * Marks (in localStorage) that this device has had an authenticated session, so the
@@ -203,9 +205,13 @@ export class AuthService {
   }
 
   logout(): Observable<void> {
-    return this.http
-      .post<void>(`${environment.apiUrl}/auth/logout`, {}, { withCredentials: true })
+    // Without push support there is nothing to release: go straight to the request.
+    const released$ = this.push.pushSupported() ? from(this.push.releaseDevice()) : of(void 0);
+    return released$
       .pipe(
+        switchMap(() =>
+          this.http.post<void>(`${environment.apiUrl}/auth/logout`, {}, { withCredentials: true }),
+        ),
         tap(() => this.clearState()),
         catchError(() => {
           this.clearState();

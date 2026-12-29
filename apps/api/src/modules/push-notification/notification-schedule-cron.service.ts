@@ -18,7 +18,7 @@ import {
   formatDateOnly,
   zonedTimeToUtc,
 } from '../../common/utils/date.util';
-import { computeBeforeEventFireInstant, hasEventStarted } from './notification-schedule-rules.util';
+import { computeBeforeEventFireInstant, hasEventStarted, withinActiveWindow } from './notification-schedule-rules.util';
 import { NotificationSchedule } from './entities/notification-schedule.entity';
 import { NotificationLog } from './entities/notification-log.entity';
 import { Event } from '../event/event.entity';
@@ -82,7 +82,7 @@ export class NotificationScheduleCronService {
     for (const schedule of due) {
       try {
         if (this.outsideActiveWindow(schedule)) continue;
-        if (this.createdAfterTodaysOccurrence(schedule)) continue;
+        if (this.savedAfter(schedule, this.todaysOccurrence(schedule))) continue;
         if (await this.firedToday(schedule.id)) continue;
         await this.scheduleService.processSchedule(schedule, NotificationSource.SCHEDULED_WEEKLY);
       } catch (error) {
@@ -145,6 +145,9 @@ export class NotificationScheduleCronService {
         const fireInstant = computeBeforeEventFireInstant(rule, event);
         if (!fireInstant || fireInstant > now) continue;
         if (hasEventStarted(event, now)) continue;
+        if (this.savedAfter(schedule, fireInstant)) continue;
+        // A reminder due before the window opened is not owed on `startDate` either.
+        if (!withinActiveWindow(formatDateOnly(fireInstant), rule)) continue;
         due.push({ schedule, eventId: event.id });
       }
     }
@@ -192,13 +195,18 @@ export class NotificationScheduleCronService {
     return new Set(logs.map((log) => pairKey(log.scheduleId as string, log.triggeredEventId as string)));
   }
 
-  /** A WEEKLY schedule created later in the day than its own send time must not fire within the
-   *  minute: its first send is next week, which is also what the next-run projection shows. The
-   *  `firedToday` log check can't catch this — the schedule has no log rows at all yet. */
-  private createdAfterTodaysOccurrence(schedule: NotificationSchedule): boolean {
+  private todaysOccurrence(schedule: NotificationSchedule): Date {
     const rule = schedule.ruleConfig as WeeklyScheduleConfig;
-    if (!schedule.createdAt) return false;
-    return schedule.createdAt > zonedTimeToUtc(getLocalToday(), rule.timeOfDay);
+    return zonedTimeToUtc(getLocalToday(), rule.timeOfDay);
+  }
+
+  /** A send time that was already past when the schedule was created or last edited is not owed:
+   *  otherwise saving a rule would fire it within the minute. Downtime is still caught up, since
+   *  the sweeps never write to a recurring schedule, so `updatedAt` only moves on edits.
+   *  ponytail: any edit counts, text-only too; a `ruleChangedAt` column if that ever matters. */
+  private savedAfter(schedule: NotificationSchedule, instant: Date): boolean {
+    const savedAt = schedule.updatedAt ?? schedule.createdAt;
+    return !!savedAt && savedAt > instant;
   }
 
   private async firedToday(scheduleId: string): Promise<boolean> {
