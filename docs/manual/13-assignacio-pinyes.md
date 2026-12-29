@@ -53,7 +53,7 @@ Ix quan teniu un lloc seleccionat i trieu una persona que ja té un altre lloc e
 
 La finestra diu, per exemple, «X ja és Mans a Roscana.» i llista tots els llocs de la persona, cada un amb l'etiqueta «Tronc», «Pinya» o «Direcció». Si un d'ells és al tronc, ho avisa en roig. Els botons són:
 
-- **«Moure ací»** (el principal): la porta al lloc nou i la lleva de tots els anteriors.
+- **«Moure ací»** (el principal): la porta al lloc nou i la lleva de tots els anteriors. Si al lloc nou ja hi havia algú, eixa persona queda lliure. «Desfer» torna les dues al seu lloc.
 - **«Veure col·locació»:** vos porta on és ara.
 - **«Assignar igualment»:** la deixa als dos llocs. Això crea un conflicte.
 - **«Cancel·lar»:** no fa res.

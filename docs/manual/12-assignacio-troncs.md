@@ -124,7 +124,7 @@ També ho podeu fer al revés: feu clic primer en una persona de la llista (qued
 
 ### Canviar, moure o llevar una persona
 
-- **Canviar la persona d'un lloc:** feu clic en el lloc ple i trieu una altra persona. La primera queda lliure.
+- **Canviar la persona d'un lloc:** feu clic en el lloc ple i trieu una altra persona. La primera queda lliure. «Desfer» li torna el lloc.
 - **Llevar-la:** feu clic en el lloc ple i premeu «Desassigna» (al panell, davall dels filtres). També funciona la tecla Retrocés amb el cercador buit.
 - **Moure-la o intercanviar-la:**
   - Arrossegueu la persona d'un lloc a un altre. Si el lloc de destí és buit, s'hi mou; si és ple, les dues persones s'intercanvien. També funciona entre figures diferents.
