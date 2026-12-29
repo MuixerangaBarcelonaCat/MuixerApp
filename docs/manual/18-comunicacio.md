@@ -105,6 +105,8 @@ Per a fer-ne una altra, feu clic a «Nova notificació». Si voleu buidar el for
 3. Trieu l'esdeveniment vinculat. Com que la notificació s'enviarà més avant, les opcions són relatives: «Següent actuació», «Següent assaig» o «Següent actuació o assaig». Amb «Abans d'un esdeveniment» hi ha també «Aquest esdeveniment», que vincula cada enviament a l'assaig o l'actuació que l'ha disparat. Trieu-la si voleu enllaçar al mateix assaig o filtrar «Segons assistència».
 4. Feu clic a «Programa notificació». Apareix «Notificació programada» i «La notificació s'enviarà a l'hora programada.».
 
+En les notificacions «Setmanal» i «Abans d'un esdeveniment», si l'hora d'un enviament ja ha passat quan l'alceu, eixe enviament no es fa. Per exemple, si programeu «7 dies abans» i falten 3 dies per a l'actuació, per a eixa actuació no s'envia res. Passa igual quan canvieu una notificació amb «Edita». Si cal avisar ara, feu servir «Envia notificació».
+
 ![Formulari per a programar una notificació amb l'opció «Abans d'un esdeveniment»](img/18-comunicacio-programa.png)
 
 ### Revisar què s'ha enviat i què està programat

@@ -166,6 +166,7 @@ export class EventService {
     const season = newDate
       ? await this.assertDateInSeason(newDate)
       : await this.seasonService.findByDate(formatDateOnly(event.date));
+    const startMoved = newDate !== null || (dto.startTime !== undefined && dto.startTime !== event.startTime);
 
     if (dto.title !== undefined) event.title = dto.title;
     if (dto.date !== undefined) event.date = new Date(dto.date);
@@ -178,6 +179,8 @@ export class EventService {
     if (dto.countsForStatistics !== undefined) event.countsForStatistics = dto.countsForStatistics;
 
     const saved = await this.eventRepository.save(event);
+    // `lateCancel` counts the answers given just before the start, so a new start recounts them.
+    if (startMoved) saved.attendanceSummary = await this.attendanceService.recalculateSummary(id);
     await this.applyLivePending([saved]);
     return toDetailItem(saved, season);
   }

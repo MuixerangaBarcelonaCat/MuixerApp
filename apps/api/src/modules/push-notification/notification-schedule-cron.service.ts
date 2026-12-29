@@ -18,7 +18,7 @@ import {
   formatDateOnly,
   zonedTimeToUtc,
 } from '../../common/utils/date.util';
-import { computeBeforeEventFireInstant, hasEventStarted } from './notification-schedule-rules.util';
+import { computeBeforeEventFireInstant, hasEventStarted, pairKey, withinActiveWindow } from './notification-schedule-rules.util';
 import { NotificationSchedule } from './entities/notification-schedule.entity';
 import { NotificationLog } from './entities/notification-log.entity';
 import { Event } from '../event/event.entity';
@@ -81,8 +81,8 @@ export class NotificationScheduleCronService {
 
     for (const schedule of due) {
       try {
-        if (this.outsideActiveWindow(schedule)) continue;
-        if (this.createdAfterTodaysOccurrence(schedule)) continue;
+        if (!isWindowOpen(schedule)) continue;
+        if (this.savedAfter(schedule, this.todaysOccurrence(schedule))) continue;
         if (await this.firedToday(schedule.id)) continue;
         await this.scheduleService.processSchedule(schedule, NotificationSource.SCHEDULED_WEEKLY);
       } catch (error) {
@@ -107,7 +107,7 @@ export class NotificationScheduleCronService {
         .where('s.isActive = true')
         .andWhere('s.scheduleType = :type', { type: NotificationScheduleType.BEFORE_EVENT })
         .getMany()
-    ).filter((schedule) => !this.outsideActiveWindow(schedule));
+    ).filter((schedule) => isWindowOpen(schedule));
     if (schedules.length === 0) return;
 
     try {
@@ -145,6 +145,9 @@ export class NotificationScheduleCronService {
         const fireInstant = computeBeforeEventFireInstant(rule, event);
         if (!fireInstant || fireInstant > now) continue;
         if (hasEventStarted(event, now)) continue;
+        if (this.savedAfter(schedule, fireInstant)) continue;
+        // A reminder due before the window opened is not owed on `startDate` either.
+        if (!withinActiveWindow(formatDateOnly(fireInstant), rule)) continue;
         due.push({ schedule, eventId: event.id });
       }
     }
@@ -192,13 +195,18 @@ export class NotificationScheduleCronService {
     return new Set(logs.map((log) => pairKey(log.scheduleId as string, log.triggeredEventId as string)));
   }
 
-  /** A WEEKLY schedule created later in the day than its own send time must not fire within the
-   *  minute: its first send is next week, which is also what the next-run projection shows. The
-   *  `firedToday` log check can't catch this — the schedule has no log rows at all yet. */
-  private createdAfterTodaysOccurrence(schedule: NotificationSchedule): boolean {
+  private todaysOccurrence(schedule: NotificationSchedule): Date {
     const rule = schedule.ruleConfig as WeeklyScheduleConfig;
-    if (!schedule.createdAt) return false;
-    return schedule.createdAt > zonedTimeToUtc(getLocalToday(), rule.timeOfDay);
+    return zonedTimeToUtc(getLocalToday(), rule.timeOfDay);
+  }
+
+  /** A send time that was already past when the schedule was created or last edited is not owed:
+   *  otherwise saving a rule would fire it within the minute. Downtime is still caught up, since
+   *  the sweeps never write to a recurring schedule, so `updatedAt` only moves on edits.
+   *  ponytail: any edit counts, text-only too; a `ruleChangedAt` column if that ever matters. */
+  private savedAfter(schedule: NotificationSchedule, instant: Date): boolean {
+    const savedAt = schedule.updatedAt ?? schedule.createdAt;
+    return !!savedAt && savedAt > instant;
   }
 
   private async firedToday(scheduleId: string): Promise<boolean> {
@@ -206,20 +214,6 @@ export class NotificationScheduleCronService {
     return !!lastLog && formatDateOnly(lastLog.sentAt) === getLocalToday();
   }
 
-  /** `startDate`/`endDate` (`YYYY-MM-DD`, inclusive) gate a WEEKLY or BEFORE_EVENT schedule outside
-   *  of the SQL query — string comparison against `getLocalToday()`, reusing the same date-only
-   *  convention as `firedToday`, rather than another raw jsonb expression in the WHERE clause. */
-  private outsideActiveWindow(schedule: NotificationSchedule): boolean {
-    const rule = schedule.ruleConfig as { startDate?: string; endDate?: string };
-    const today = getLocalToday();
-    if (rule.startDate && today < rule.startDate) return true;
-    if (rule.endDate && today > rule.endDate) return true;
-    return false;
-  }
-}
-
-function pairKey(scheduleId: string, eventId: string): string {
-  return `${scheduleId}:${eventId}`;
 }
 
 /** How many days ahead of today an event can be and still have this rule's reminder already due:
@@ -227,4 +221,9 @@ function pairKey(scheduleId: string, eventId: string): string {
  *  from any time today lands at most ⌈offset / 24⌉ days ahead. */
 function beforeEventHorizonDays(rule: BeforeEventScheduleConfig): number {
   return rule.offsetUnit === BeforeEventOffsetUnit.HOURS ? Math.ceil(rule.offsetValue / 24) : rule.offsetValue;
+}
+
+/** Whether today falls inside a WEEKLY or BEFORE_EVENT rule's optional active window. */
+function isWindowOpen(schedule: NotificationSchedule): boolean {
+  return withinActiveWindow(getLocalToday(), schedule.ruleConfig as { startDate?: string; endDate?: string });
 }

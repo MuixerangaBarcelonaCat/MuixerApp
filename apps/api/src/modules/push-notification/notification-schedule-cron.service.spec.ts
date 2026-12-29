@@ -239,6 +239,57 @@ describe('NotificationScheduleCronService', () => {
     });
   });
 
+  describe('a reminder whose time passed before the rule was saved', () => {
+    const beforeEvent = (updatedAt: Date): NotificationSchedule =>
+      ({
+        id: 's1',
+        ruleConfig: {
+          eventType: EventType.ACTUACIO,
+          offsetUnit: BeforeEventOffsetUnit.DAYS,
+          offsetValue: 7,
+          timeOfDay: '09:00',
+        },
+        createdAt: new Date('2026-04-01T00:00:00.000Z'),
+        updatedAt,
+      }) as unknown as NotificationSchedule;
+
+    beforeEach(() => {
+      eventRepo.find.mockResolvedValue([{ id: 'evt-1', date: new Date('2026-06-04'), startTime: null }]);
+      mockZonedTimeToUtc.mockReturnValue(new Date(FIXED_NOW.getTime() - 3 * 3_600_000));
+    });
+
+    it('is not sent by a new or edited BEFORE_EVENT schedule', async () => {
+      qb.getMany.mockResolvedValue([beforeEvent(FIXED_NOW)]);
+
+      await cronService.processDueBeforeEventSchedules();
+
+      expect(scheduleService.processSchedule).not.toHaveBeenCalled();
+    });
+
+    it('is still caught up after a missed tick when the rule has not changed since', async () => {
+      qb.getMany.mockResolvedValue([beforeEvent(new Date('2026-05-01T00:00:00.000Z'))]);
+
+      await cronService.processDueBeforeEventSchedules();
+
+      expect(scheduleService.processSchedule).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not sent by a WEEKLY schedule edited to earlier today', async () => {
+      qb.getMany.mockResolvedValue([
+        {
+          id: 's1',
+          ruleConfig: { dayOfWeek: 1, timeOfDay: '09:00' },
+          createdAt: new Date('2026-05-20T10:00:00.000Z'),
+          updatedAt: FIXED_NOW,
+        } as NotificationSchedule,
+      ]);
+
+      await cronService.processDueWeeklySchedules();
+
+      expect(scheduleService.processSchedule).not.toHaveBeenCalled();
+    });
+  });
+
   describe('processDueBeforeEventSchedules', () => {
     const makeSchedule = (ruleConfig: Record<string, unknown>, id = 's1'): NotificationSchedule =>
       ({ id, ruleConfig } as unknown as NotificationSchedule);
@@ -474,6 +525,17 @@ describe('NotificationScheduleCronService', () => {
     });
 
     describe('active window (startDate/endDate)', () => {
+      it('skips a reminder whose send time fell before startDate', async () => {
+        // Window opens today; the reminder was due the day before it did.
+        qb.getMany.mockResolvedValue([makeSchedule({ ...daysRule, startDate: '2026-06-01' })]);
+        eventRepo.find.mockResolvedValue([{ id: 'evt-1', date: new Date('2026-06-03'), startTime: null }]);
+        mockZonedTimeToUtc.mockReturnValue(new Date('2026-05-31T10:00:00Z'));
+
+        await cronService.processDueBeforeEventSchedules();
+
+        expect(scheduleService.processSchedule).not.toHaveBeenCalled();
+      });
+
       it('skips when today is before startDate', async () => {
         qb.getMany.mockResolvedValue([makeSchedule({ ...daysRule, startDate: '2099-01-01' })]);
 

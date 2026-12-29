@@ -1,7 +1,8 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { PushSubscriptionStatus } from '@muixer/shared';
+import { ToastService } from '@muixer/ui';
 
 const PUSH_DISMISSED_KEY = 'muixer_push_dismissed_at';
 const PUSH_DISMISS_DAYS = 7;
@@ -16,6 +17,7 @@ export const PUSH_HOST_MOVED_KEY = 'muixer_push_host_moved';
 @Injectable({ providedIn: 'root' })
 export class PushSubscriptionService {
   private readonly http = inject(HttpClient);
+  private readonly toast = inject(ToastService);
 
   private readonly _permission = signal<NotificationPermission>(this.readPermission());
   private readonly _isSubscribed = signal(false);
@@ -25,7 +27,9 @@ export class PushSubscriptionService {
 
   readonly pushSupported = computed(() => this.isPushSupported());
   readonly pushPermission = this._permission.asReadonly();
+  /** Whether *this* device receives the signed-in account's pushes — not whether any of theirs does. */
   readonly isSubscribed = this._isSubscribed.asReadonly();
+  /** Devices of the account, this one included. */
   readonly deviceCount = this._deviceCount.asReadonly();
 
   /** Whether the user already dismissed the banner and the cooldown is still active. */
@@ -43,7 +47,7 @@ export class PushSubscriptionService {
       const status = await firstValueFrom(
         this.http.get<PushSubscriptionStatus>('/api/me/push-subscriptions/status'),
       );
-      this._isSubscribed.set(status.isSubscribed);
+      // `status.isSubscribed` is about the account; this device's state only comes from registering it.
       this._deviceCount.set(status.deviceCount);
     } catch {
       // Non-critical: status check failure doesn't break the app.
@@ -51,9 +55,9 @@ export class PushSubscriptionService {
   }
 
   /**
-   * Called on app startup. Refreshes status and, if the browser permission is
-   * already granted but this device isn't subscribed, re-subscribes silently
-   * (no native prompt). When the permission is still `default`, does nothing —
+   * Called on app startup. Refreshes status and, if the browser permission is already granted,
+   * registers this device silently (no native prompt): that is what tells whether it is on, and
+   * takes it over from a previous account. When the permission is still `default`, does nothing —
    * the banner drives the first opt-in.
    */
   async syncOnStartup(): Promise<void> {
@@ -61,14 +65,10 @@ export class PushSubscriptionService {
     if (this.isSyncBlocked()) return;
     await this.checkStatus();
     if (this.readPermission() !== 'granted') return;
-
-    const registration = await navigator.serviceWorker.ready;
-    const existing = await registration.pushManager.getSubscription();
-    // Re-check: the block may have landed during the awaits (the old host dropping push on a move).
+    // Re-check: an opt-out or a host move may have landed while the status call was in flight.
     if (this.isSyncBlocked()) return;
-    if (!existing || !this._isSubscribed()) {
-      await this.subscribeAndRegister(true);
-    }
+
+    await this.subscribeAndRegister(true);
   }
 
   async requestPermissionAndSubscribe(): Promise<boolean> {
@@ -84,26 +84,42 @@ export class PushSubscriptionService {
   async unsubscribe(): Promise<void> {
     this.setItem(PUSH_OPTED_OUT_KEY, 'true');
     const registration = await navigator.serviceWorker.ready;
-    const existing = await registration.pushManager.getSubscription();
-    if (!existing) {
-      this._isSubscribed.set(false);
-      this._deviceCount.set(0);
-      return;
-    }
+    await this.dropDevice(await registration.pushManager.getSubscription());
+    await this.checkStatus();
+  }
 
-    const endpoint = existing.endpoint;
-    await existing.unsubscribe();
-
+  /**
+   * Called on logout, while the session is still valid, so the next person on a shared device
+   * doesn't get this account's pushes. Not an opt-out: the next sign-in re-subscribes on its own.
+   * Never rejects — logout must always go through.
+   */
+  async releaseDevice(): Promise<void> {
     try {
-      await firstValueFrom(
-        this.http.delete('/api/me/push-subscriptions', { body: { endpoint } }),
-      );
+      // getRegistration, not `ready`: `ready` never settles when no worker is registered.
+      const registration = await navigator.serviceWorker.getRegistration();
+      await this.dropDevice(await registration?.pushManager.getSubscription());
+      this._deviceCount.set(0);
     } catch {
-      // Already unsubscribed client-side; backend will deactivate eventually.
+      // Nothing to do: the API deactivates a dead endpoint on the next send (410).
+    }
+  }
+
+  private async dropDevice(existing: PushSubscription | null | undefined): Promise<void> {
+    if (existing) {
+      const endpoint = existing.endpoint;
+      // Independent steps: if the browser refuses, the API must still stop sending to this endpoint.
+      await existing.unsubscribe().catch(() => false);
+
+      try {
+        await firstValueFrom(
+          this.http.delete('/api/me/push-subscriptions', { body: { endpoint } }),
+        );
+      } catch {
+        // Already unsubscribed client-side; backend will deactivate eventually.
+      }
     }
 
     this._isSubscribed.set(false);
-    this._deviceCount.set(0);
   }
 
   private isSyncBlocked(): boolean {
@@ -116,11 +132,14 @@ export class PushSubscriptionService {
     this._dismissedAt.set(now);
   }
 
-  /** `silent`: startup sync, not asked by the member — the API won't re-enable a device that was removed. */
+  /**
+   * `silent`: startup sync, not asked by the member — the API won't re-enable a device that was
+   * removed, and a failure isn't reported.
+   */
   private async subscribeAndRegister(silent = false): Promise<boolean> {
     try {
       const vapidKey = await this.getVapidPublicKey();
-      if (!vapidKey) return false;
+      if (!vapidKey) throw new Error('No VAPID public key');
 
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.subscribe({
@@ -146,15 +165,33 @@ export class PushSubscriptionService {
           ...(silent ? { silent: true } : {}),
         }),
       );
-      if (res?.isActive === false) return false;
+      if (res?.isActive === false) {
+        this._isSubscribed.set(false);
+        return false;
+      }
 
       this.removeItem(PUSH_OPTED_OUT_KEY);
       this._isSubscribed.set(true);
-      this._deviceCount.update((n) => n + 1);
+      await this.checkStatus();
       return true;
-    } catch {
+    } catch (err) {
+      // At startup, offline or a server hiccup says nothing about the device: keep it on if it has
+      // a subscription. A refusal (4xx) does mean it is not ours. When the member is turning it on,
+      // any failure leaves it off, as the error says.
+      if (silent && err instanceof HttpErrorResponse && (err.status === 0 || err.status >= 500)) {
+        this._isSubscribed.set(true);
+      }
+      if (!silent) this.toast.error(this.subscribeErrorMessage(err));
       return false;
     }
+  }
+
+  /** The API explains its 4xx in Catalan (e.g. no linked member); browser, network and 5xx errors don't. */
+  private subscribeErrorMessage(err: unknown): string {
+    if (err instanceof HttpErrorResponse && err.status < 500 && typeof err.error?.message === 'string') {
+      return err.error.message;
+    }
+    return "No s'han pogut activar les notificacions. Torneu a provar-ho més tard.";
   }
 
   private async getVapidPublicKey(): Promise<string | null> {

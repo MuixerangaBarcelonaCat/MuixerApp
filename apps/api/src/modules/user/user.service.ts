@@ -166,9 +166,9 @@ export class UserService {
             AND rt.expires_at > now())::int AS "activeSessions"`,
         '(SELECT MAX(rt.created_at) FROM refresh_tokens rt WHERE rt.user_id = user.id) AS "lastAccessAt"',
         `(SELECT COUNT(*) FROM push_subscriptions ps
-          WHERE ps.user_id = user.id AND ps."isActive")::int AS "activeDevices"`,
+          WHERE ps.user_id = user.id AND ps."isActive" AND user.isActive)::int AS "activeDevices"`,
         `(SELECT MAX(ps."lastUsedAt") FROM push_subscriptions ps
-          WHERE ps.user_id = user.id AND ps."isActive") AS "lastPushAt"`,
+          WHERE ps.user_id = user.id AND ps."isActive" AND user.isActive) AS "lastPushAt"`,
       ]);
 
     if (search) {

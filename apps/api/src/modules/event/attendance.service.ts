@@ -23,6 +23,7 @@ import { Person } from '../person/person.entity';
 import { AttendanceFilterDto } from './dto/attendance-filter.dto';
 import { UpdateAttendanceDto } from './dto/update-attendance.dto';
 import { xicallaSql } from '../person/xicalla.sql';
+import { lateCancelWindow } from './late-cancel.util';
 
 /**
  * Sort key for the attendance list: accent/case-insensitive and with the provisional
@@ -41,6 +42,9 @@ const PENDING_COUNT_SQL = `
     JOIN persons p ON ${personPendingAtEventSql('p', 'e')}
    WHERE e.id = ANY($1)
    GROUP BY e.id`;
+
+/** One `GROUP BY status, isXicalla` row; `late` counts the answers inside the late-cancel window. */
+type SummaryRow = { status: AttendanceStatus; isXicalla: boolean; count: string; late: string };
 
 /** A person loaded for the attendance list, with this event's row (if any) mapped onto it. */
 type PersonWithAttendance = Person & { attendance: Attendance | null };
@@ -220,7 +224,7 @@ export class AttendanceService {
    */
   async recalculateSummary(eventId: string): Promise<AttendanceSummary> {
     return this.dataSource.transaction(async (manager) => {
-      await manager
+      const event = await manager
         .createQueryBuilder(Event, 'event')
         .setLock('pessimistic_write')
         .where('event.id = :eventId', { eventId })
@@ -232,11 +236,13 @@ export class AttendanceService {
         .select('attendance.status', 'status')
         .addSelect(xicallaSql('person'), 'isXicalla')
         .addSelect('COUNT(*)', 'count')
+        .addSelect('COUNT(*) FILTER (WHERE attendance."respondedAt" BETWEEN :from AND :to)', 'late')
+        .setParameters((event && lateCancelWindow(event)) ?? { from: null, to: null })
         .where('attendance."eventId" = :eventId', { eventId })
         .andWhere('attendance.status <> :pendent', { pendent: AttendanceStatus.PENDENT })
         .groupBy('attendance.status')
         .addGroupBy('"isXicalla"')
-        .getRawMany<{ status: AttendanceStatus; isXicalla: boolean; count: string }>();
+        .getRawMany<SummaryRow>();
 
       const pending = (await this.queryPendingCounts([eventId], manager)).get(eventId) ?? 0;
       const summary = withLivePending(summarizeCounts(rows), pending);
@@ -272,9 +278,7 @@ export function withLivePending(summary: AttendanceSummary, pending: number): At
   return { ...summary, pending, total: summary.total - summary.pending + pending };
 }
 /** Plega les files de `GROUP BY status, isXicalla` en el `attendanceSummary` de l'event. */
-function summarizeCounts(
-  rows: { status: AttendanceStatus; isXicalla: boolean; count: string }[],
-): AttendanceSummary {
+function summarizeCounts(rows: SummaryRow[]): AttendanceSummary {
   const summary: AttendanceSummary = {
     confirmed: 0,
     declined: 0,
@@ -291,7 +295,10 @@ function summarizeCounts(
     summary.total += count;
 
     if (row.status === AttendanceStatus.ANIRE) summary.confirmed += count;
-    else if (row.status === AttendanceStatus.NO_VAIG) summary.declined += count;
+    else if (row.status === AttendanceStatus.NO_VAIG) {
+      summary.declined += count;
+      summary.lateCancel += Number(row.late);
+    }
     else if (row.status === AttendanceStatus.PENDENT) summary.pending += count;
     else if (row.status === AttendanceStatus.ASSISTIT) summary.attended += count;
 

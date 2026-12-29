@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { AttendanceSyncStrategy } from './attendance-sync.strategy';
+import { AttendanceService } from '../../event/attendance.service';
 import { LegacyApiClient } from '../legacy-api.client';
 import { Attendance } from '../../event/attendance.entity';
 import { Event } from '../../event/event.entity';
@@ -28,6 +29,7 @@ const makeQueryBuilder = () => {
 
 describe('AttendanceSyncStrategy', () => {
   let strategy: AttendanceSyncStrategy;
+  let attendanceService: { recalculateSummary: jest.Mock };
   let legacyApiClient: jest.Mocked<Pick<LegacyApiClient, 'getAssistenciesXlsx'>>;
   let mockQueryBuilder: ReturnType<typeof makeQueryBuilder>;
   let attendanceRepository: {
@@ -76,10 +78,13 @@ describe('AttendanceSyncStrategy', () => {
       getAssistenciesXlsx: jest.fn(),
     } as unknown as jest.Mocked<Pick<LegacyApiClient, 'getAssistenciesXlsx'>>;
 
+    attendanceService = { recalculateSummary: jest.fn().mockResolvedValue({ lateCancel: 0 }) };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AttendanceSyncStrategy,
         { provide: LegacyApiClient, useValue: legacyApiClient },
+        { provide: AttendanceService, useValue: attendanceService },
         { provide: getRepositoryToken(Attendance), useValue: attendanceRepository },
         { provide: getRepositoryToken(Event), useValue: eventRepository },
         { provide: getRepositoryToken(Person), useValue: personRepository },
@@ -126,41 +131,6 @@ describe('AttendanceSyncStrategy', () => {
 
     it('treats unknown estat values as PENDENT', () => {
       expect(strategy.mapAttendanceStatus('Algo desconegut', EventType.ACTUACIO)).toBe(AttendanceStatus.PENDENT);
-    });
-  });
-
-  // ─── computeIsLateCancel ────────────────────────────────────────────────────
-
-  describe('computeIsLateCancel', () => {
-    const eventStartMs = new Date('2026-04-15T18:45:00').getTime();
-
-    it('returns true when respondedAt is within 6h window', () => {
-      const respondedAt = new Date('2026-04-15T14:00:00'); // 4h45m before
-      expect(strategy.computeIsLateCancel(respondedAt, eventStartMs)).toBe(true);
-    });
-
-    it('returns true exactly at 6h boundary', () => {
-      const respondedAt = new Date('2026-04-15T12:45:00'); // exactly 6h before
-      expect(strategy.computeIsLateCancel(respondedAt, eventStartMs)).toBe(true);
-    });
-
-    it('returns false when respondedAt is outside the 6h window', () => {
-      const respondedAt = new Date('2026-04-15T10:00:00'); // 8h45m before
-      expect(strategy.computeIsLateCancel(respondedAt, eventStartMs)).toBe(false);
-    });
-
-    it('returns false when respondedAt is after event start', () => {
-      const respondedAt = new Date('2026-04-15T19:00:00');
-      expect(strategy.computeIsLateCancel(respondedAt, eventStartMs)).toBe(false);
-    });
-
-    it('returns false when respondedAt is null', () => {
-      expect(strategy.computeIsLateCancel(null, eventStartMs)).toBe(false);
-    });
-
-    it('returns false when eventStartMs is null', () => {
-      const respondedAt = new Date('2026-04-15T15:00:00');
-      expect(strategy.computeIsLateCancel(respondedAt, null)).toBe(false);
     });
   });
 
@@ -227,7 +197,7 @@ describe('AttendanceSyncStrategy', () => {
       expect(upserted.person).toEqual(expect.objectContaining({ id: 'active' }));
     });
 
-    it('counts lateCancel in summary for No vinc within 6h of past event', async () => {
+    it('recalculates the summary through AttendanceService once the rows are written', async () => {
       const person = makePerson('200');
       const event = makeEvent({
         date: new Date('2020-01-15'),
@@ -235,16 +205,10 @@ describe('AttendanceSyncStrategy', () => {
         eventType: EventType.ASSAIG,
       });
 
-      const storedAttendance = {
-        status: AttendanceStatus.NO_VAIG,
-        respondedAt: new Date('2020-01-15T16:00:00'), // 2h45m before = within 6h
-        person: { isXicalla: false },
-      };
       personRepository.find.mockResolvedValue([person]);
       (legacyApiClient.getAssistenciesXlsx as jest.Mock).mockResolvedValue([
         makeRow({ legacyPersonId: '200', estat: 'No vinc', instant: '15/01/2020 16:00:00' }),
       ]);
-      attendanceRepository.find.mockResolvedValue([storedAttendance]);
 
       const sub = { next: jest.fn() } as unknown as import('rxjs').Subscriber<SyncEvent>;
       await strategy.syncAll(sub, [event]);
@@ -253,8 +217,7 @@ describe('AttendanceSyncStrategy', () => {
       expect(upserted.status).toBe(AttendanceStatus.NO_VAIG);
       expect(upserted).not.toHaveProperty('isLateCancel'); // not stored per-row
 
-      const summary = eventRepository.update.mock.calls[0][1].attendanceSummary;
-      expect(summary.lateCancel).toBe(1);
+      expect(attendanceService.recalculateSummary).toHaveBeenCalledWith(event.id);
     });
 
     it('does not write a PENDENT row for someone who never answered (no row ≡ PENDENT)', async () => {

@@ -133,7 +133,7 @@ describe('PushSubscriptionService', () => {
 
     it('throws BadRequestException when another user owns the same endpoint', async () => {
       userRepo.findOne.mockResolvedValue(makeUser('person-1'));
-      const existingSub = { id: 'sub-1', userId: 'other-user', endpoint: 'https://fcm.googleapis.com/push/1' } as PushSubscription;
+      const existingSub = { id: 'sub-1', userId: 'other-user', endpoint: 'https://fcm.googleapis.com/push/1', keys: {} } as PushSubscription;
       repo.findOne.mockResolvedValueOnce(existingSub);
 
       const dto = makeDto({ endpoint: 'https://fcm.googleapis.com/push/1' });
@@ -233,7 +233,10 @@ describe('PushSubscriptionService', () => {
 
       const res = await service.listActiveForUser('u1');
 
-      expect(repo.find).toHaveBeenCalledWith({ where: { userId: 'u1', isActive: true }, order: { createdAt: 'DESC' } });
+      expect(repo.find).toHaveBeenCalledWith({
+        where: { userId: 'u1', isActive: true, user: { isActive: true } },
+        order: { createdAt: 'DESC' },
+      });
       expect(res).toEqual([{ id: 's1', userAgent: 'UA', createdAt: '2026-01-01T00:00:00.000Z', lastUsedAt: null }]);
       expect(JSON.stringify(res)).not.toContain('endpoint');
       expect(JSON.stringify(res)).not.toContain('keys');
@@ -254,7 +257,9 @@ describe('PushSubscriptionService', () => {
     it('sendTest returns null when the subscription is not the user\'s or is inactive', async () => {
       repo.findOne.mockResolvedValue(null);
       await expect(service.sendTest('u1', 'foreign')).resolves.toBeNull();
-      expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 'foreign', userId: 'u1', isActive: true } });
+      expect(repo.findOne).toHaveBeenCalledWith({
+        where: { id: 'foreign', userId: 'u1', isActive: true, user: { isActive: true } },
+      });
       expect(sender.send).not.toHaveBeenCalled();
     });
 
