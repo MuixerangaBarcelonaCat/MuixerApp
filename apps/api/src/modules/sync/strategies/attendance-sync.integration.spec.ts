@@ -2,6 +2,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Subscriber } from 'rxjs';
 import { AttendanceStatus, EventType } from '@muixer/shared';
 import { AttendanceSyncStrategy } from './attendance-sync.strategy';
+import { DataSource } from 'typeorm';
+import { AttendanceService } from '../../event/attendance.service';
+import { AuditService } from '../../audit/audit.service';
+import { CollaSettingsService } from '../../colla-settings/colla-settings.service';
+import { CollaSettingsStub } from '../../colla-settings/colla-settings.stub';
 import { LegacyApiClient } from '../legacy-api.client';
 import { SyncEvent } from '../interfaces/sync-event.interface';
 import { XlsxAttendanceRow } from '../interfaces/legacy-event.interface';
@@ -34,6 +39,10 @@ describe('AttendanceSyncStrategy (integration)', () => {
         AttendanceSyncStrategy,
         ...realRepositoryProviders(db.dataSource, [Attendance, Event, Person]),
         { provide: LegacyApiClient, useValue: legacyApiClient },
+        AttendanceService,
+        { provide: DataSource, useValue: db.dataSource },
+        { provide: AuditService, useValue: { record: jest.fn() } },
+        { provide: CollaSettingsService, useValue: new CollaSettingsStub() },
       ],
     }).compile();
 
