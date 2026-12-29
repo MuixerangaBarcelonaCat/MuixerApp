@@ -10,6 +10,9 @@ import { PushSenderService } from './push-sender.service';
 
 const MAX_ACTIVE_SUBSCRIPTIONS_PER_USER = 10;
 
+/** What makes a subscription able to receive a push: it is on, and so is its account. */
+const REACHABLE = { isActive: true, user: { isActive: true } };
+
 @Injectable()
 export class PushSubscriptionService {
   private readonly logger = new Logger(PushSubscriptionService.name);
@@ -34,12 +37,12 @@ export class PushSubscriptionService {
 
     const existing = await this.repo.findOne({ where: { endpoint: dto.endpoint } });
 
+    if (existing && existing.userId !== userId) {
+      return this.handOver(existing, userId, dto);
+    }
+
     if (existing) {
       // Upsert: if same user re-subscribes (e.g. keys rotated), update and re-enable.
-      if (existing.userId !== userId) {
-        // Different user owns this endpoint — shouldn't happen in practice, but protect it.
-        throw new BadRequestException('Endpoint ja registrat per un altre usuari');
-      }
       // Inactive = the member unsubscribed, an admin removed it, or the push service said 410.
       // None of those should come back on their own: only an explicit opt-in re-enables it.
       if (!existing.isActive && dto.silent) {
@@ -58,15 +61,50 @@ export class PushSubscriptionService {
     }
 
     await this.assertUnderDeviceCap(userId);
+    return this.create(userId, dto);
+  }
 
-    const subscription = this.repo.create({
+  /**
+   * Someone else signed in on a device another account had subscribed (their session expired, so
+   * logout never released it). The keys only exist in that browser, so matching them proves it is
+   * the same device; the endpoint alone would not.
+   */
+  private async handOver(
+    existing: PushSubscription,
+    userId: string,
+    dto: RegisterSubscriptionDto,
+  ): Promise<PushSubscription> {
+    if (existing.keys.p256dh !== dto.keys.p256dh || existing.keys.auth !== dto.keys.auth) {
+      throw new BadRequestException('Endpoint ja registrat per un altre usuari');
+    }
+    // A removed device stays removed until someone asks for it explicitly, whoever is signed in.
+    if (!existing.isActive && dto.silent) {
+      return existing;
+    }
+    await this.assertUnderDeviceCap(userId);
+    // A new row, so the previous owner's history (last push, age) does not follow the device.
+    // In a transaction, so a failed insert does not leave the device with no registration at all.
+    return this.repo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(PushSubscription);
+      const { affected } = await repo.delete(existing.id);
+      if (!affected) {
+        // A simultaneous request from this device got there first.
+        const taken = await repo.findOne({ where: { endpoint: dto.endpoint, userId } });
+        if (taken) return taken;
+      }
+      return this.create(userId, dto, repo);
+    });
+  }
+
+  private create(userId: string, dto: RegisterSubscriptionDto, repo = this.repo): Promise<PushSubscription> {
+    const subscription = repo.create({
       userId,
       endpoint: dto.endpoint,
       keys: dto.keys,
       userAgent: dto.userAgent ?? null,
       isActive: true,
     });
-    return this.repo.save(subscription);
+    return repo.save(subscription);
   }
 
   /** Enforce max active subscriptions per user. */
@@ -88,7 +126,7 @@ export class PushSubscriptionService {
   /** Devices that can receive a push, for the admin devices modal (none if the account is deactivated). Never exposes endpoint or keys. */
   async listActiveForUser(userId: string): Promise<UserPushDevice[]> {
     const rows = await this.repo.find({
-      where: { userId, isActive: true, user: { isActive: true } },
+      where: { userId, ...REACHABLE },
       order: { createdAt: 'DESC' },
     });
     return rows.map((r) => ({
@@ -107,7 +145,7 @@ export class PushSubscriptionService {
 
   /** Sends a test push to one of the user's subscriptions. Null when it is not the user's (or inactive). */
   async sendTest(userId: string, id: string): Promise<{ success: boolean; gone: boolean } | null> {
-    const sub = await this.repo.findOne({ where: { id, userId, isActive: true, user: { isActive: true } } });
+    const sub = await this.repo.findOne({ where: { id, userId, ...REACHABLE } });
     if (!sub) return null;
     const result = await this.sender.send(sub as unknown as PushSubscriptionData, {
       title: 'Notificació de prova',
@@ -129,7 +167,7 @@ export class PushSubscriptionService {
     if (userIds.length === 0) return [];
     return this.repo.find({
       select: { id: true, userId: true, endpoint: true, keys: true },
-      where: { userId: In(userIds), isActive: true, user: { isActive: true } },
+      where: { userId: In(userIds), ...REACHABLE },
     }) as unknown as PushSubscriptionData[];
   }
 

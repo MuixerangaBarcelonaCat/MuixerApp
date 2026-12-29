@@ -76,6 +76,64 @@ describe('PushSubscriptionService (integration)', () => {
     });
   });
 
+  describe('a device signed in with another account', () => {
+    it('is handed over when the keys match, so the previous owner stops receiving there', async () => {
+      const ana = await saveMember('ana');
+      const pau = await saveMember('pau');
+      await service.register(ana.id, makeDto('shared'));
+
+      const sub = await service.register(pau.id, makeDto('shared', true));
+
+      expect(sub).toMatchObject({ userId: pau.id, isActive: true });
+      await expect(service.findActiveByUserIds([ana.id])).resolves.toEqual([]);
+    });
+
+    it('is rejected when the keys differ', async () => {
+      const ana = await saveMember('ana');
+      const pau = await saveMember('pau');
+      await service.register(ana.id, makeDto('shared'));
+      const other = Object.assign(makeDto('shared'), { keys: { p256dh: 'x', auth: 'y' } });
+
+      await expect(service.register(pau.id, other)).rejects.toThrow('Endpoint ja registrat');
+    });
+
+    it('stays removed on a silent register, and is handed over on an explicit one', async () => {
+      const ana = await saveMember('ana');
+      const pau = await saveMember('pau');
+      const sub = await service.register(ana.id, makeDto('shared'));
+      await service.deactivateForUser(ana.id, sub.id);
+
+      await expect(service.register(pau.id, makeDto('shared', true))).resolves.toMatchObject({ isActive: false });
+      await expect(service.register(pau.id, makeDto('shared'))).resolves.toMatchObject({
+        userId: pau.id,
+        isActive: true,
+      });
+    });
+  });
+
+  describe('handover safety', () => {
+    it('keeps the previous registration when the new one cannot be saved', async () => {
+      const ana = await saveMember('ana');
+      const pau = await saveMember('pau');
+      const sub = await service.register(ana.id, makeDto('shared'));
+      const tooLong = Object.assign(makeDto('shared'), { userAgent: 'x'.repeat(600) });
+
+      await expect(service.register(pau.id, tooLong)).rejects.toThrow();
+      await expect(service.listActiveForUser(ana.id)).resolves.toEqual([expect.objectContaining({ id: sub.id })]);
+    });
+
+    it('survives the same device registering twice at once', async () => {
+      const ana = await saveMember('ana');
+      const pau = await saveMember('pau');
+      await service.register(ana.id, makeDto('shared'));
+
+      await Promise.all([service.register(pau.id, makeDto('shared', true)), service.register(pau.id, makeDto('shared'))]);
+
+      await expect(service.listActiveForUser(pau.id)).resolves.toHaveLength(1);
+      await expect(service.listActiveForUser(ana.id)).resolves.toHaveLength(0);
+    });
+  });
+
   describe('cleanupStale', () => {
     it.each([
       ['that had received pushes', new Date()],

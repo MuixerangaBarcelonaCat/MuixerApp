@@ -18,7 +18,7 @@ import {
   formatDateOnly,
   zonedTimeToUtc,
 } from '../../common/utils/date.util';
-import { computeBeforeEventFireInstant, hasEventStarted, withinActiveWindow } from './notification-schedule-rules.util';
+import { computeBeforeEventFireInstant, hasEventStarted, pairKey, withinActiveWindow } from './notification-schedule-rules.util';
 import { NotificationSchedule } from './entities/notification-schedule.entity';
 import { NotificationLog } from './entities/notification-log.entity';
 import { Event } from '../event/event.entity';
@@ -81,7 +81,7 @@ export class NotificationScheduleCronService {
 
     for (const schedule of due) {
       try {
-        if (this.outsideActiveWindow(schedule)) continue;
+        if (!isWindowOpen(schedule)) continue;
         if (this.savedAfter(schedule, this.todaysOccurrence(schedule))) continue;
         if (await this.firedToday(schedule.id)) continue;
         await this.scheduleService.processSchedule(schedule, NotificationSource.SCHEDULED_WEEKLY);
@@ -107,7 +107,7 @@ export class NotificationScheduleCronService {
         .where('s.isActive = true')
         .andWhere('s.scheduleType = :type', { type: NotificationScheduleType.BEFORE_EVENT })
         .getMany()
-    ).filter((schedule) => !this.outsideActiveWindow(schedule));
+    ).filter((schedule) => isWindowOpen(schedule));
     if (schedules.length === 0) return;
 
     try {
@@ -214,20 +214,6 @@ export class NotificationScheduleCronService {
     return !!lastLog && formatDateOnly(lastLog.sentAt) === getLocalToday();
   }
 
-  /** `startDate`/`endDate` (`YYYY-MM-DD`, inclusive) gate a WEEKLY or BEFORE_EVENT schedule outside
-   *  of the SQL query — string comparison against `getLocalToday()`, reusing the same date-only
-   *  convention as `firedToday`, rather than another raw jsonb expression in the WHERE clause. */
-  private outsideActiveWindow(schedule: NotificationSchedule): boolean {
-    const rule = schedule.ruleConfig as { startDate?: string; endDate?: string };
-    const today = getLocalToday();
-    if (rule.startDate && today < rule.startDate) return true;
-    if (rule.endDate && today > rule.endDate) return true;
-    return false;
-  }
-}
-
-function pairKey(scheduleId: string, eventId: string): string {
-  return `${scheduleId}:${eventId}`;
 }
 
 /** How many days ahead of today an event can be and still have this rule's reminder already due:
@@ -235,4 +221,9 @@ function pairKey(scheduleId: string, eventId: string): string {
  *  from any time today lands at most ⌈offset / 24⌉ days ahead. */
 function beforeEventHorizonDays(rule: BeforeEventScheduleConfig): number {
   return rule.offsetUnit === BeforeEventOffsetUnit.HOURS ? Math.ceil(rule.offsetValue / 24) : rule.offsetValue;
+}
+
+/** Whether today falls inside a WEEKLY or BEFORE_EVENT rule's optional active window. */
+function isWindowOpen(schedule: NotificationSchedule): boolean {
+  return withinActiveWindow(getLocalToday(), schedule.ruleConfig as { startDate?: string; endDate?: string });
 }
