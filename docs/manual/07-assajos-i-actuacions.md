@@ -119,7 +119,7 @@ L'event té quatre pestanyes: «Resum», «Pinyes i Figures», «Assistència» 
 - Targeta «Informació»: data, hores, lloc (amb enllaç si hi ha «URL mapa»), temporada i «Estadística».
 - En les actuacions, a més: «A casa», «Autocar» i «Colles». Vénen de l'app antiga.
 - Targeta «Resum assistència»: quanta gent hi ha de cada estat, «Adults», «Xicalla», «Total» i una barra «Confirmació» (abans de l'event) o «Assistència» (després).
-- «Baixes tardanes»: qui ha dit que no venia a menys de 6 hores de l'inici. Només apareix des del dia de l'event.
+- «Baixes tardanes»: qui ha dit que no venia a menys de 6 hores de l'inici. Només apareix des del dia de l'event. Si l'event no té hora d'inici, no se'n compta cap.
 
 ![Detall d'una actuació](img/07-detall-actuacio.png)
 

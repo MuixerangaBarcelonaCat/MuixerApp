@@ -96,6 +96,7 @@ describe('AttendanceService', () => {
       andWhere: jest.fn().mockReturnThis(),
       groupBy: jest.fn().mockReturnThis(),
       addGroupBy: jest.fn().mockReturnThis(),
+      setParameters: jest.fn().mockReturnThis(),
       getRawMany: jest.fn().mockResolvedValue(toSummaryRows(attendances)),
     };
 

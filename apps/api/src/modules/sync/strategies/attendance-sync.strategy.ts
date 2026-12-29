@@ -5,13 +5,13 @@ import { Observable, Subscriber } from 'rxjs';
 import { AttendanceStatus, EventType } from '@muixer/shared';
 import { Attendance } from '../../event/attendance.entity';
 import { Event } from '../../event/event.entity';
+import { AttendanceService } from '../../event/attendance.service';
+import { eventStartInstant } from '../../event/late-cancel.util';
 import { Person } from '../../person/person.entity';
 import { LegacyApiClient } from '../legacy-api.client';
 import { SyncEvent } from '../interfaces/sync-event.interface';
 import { XlsxAttendanceRow } from '../interfaces/legacy-event.interface';
 import { zonedTimeToUtc } from '../../../common/utils/date.util';
-
-const LATE_CANCEL_WINDOW_MS = 6 * 60 * 60 * 1000; // 6 hours in ms
 
 /**
  * The legacy may write over a row freely when the row has no answer (`respondedAt` null: a note
@@ -70,6 +70,7 @@ export class AttendanceSyncStrategy {
     @InjectRepository(Person)
     private readonly personRepository: Repository<Person>,
     private readonly legacyApiClient: LegacyApiClient,
+    private readonly attendanceService: AttendanceService,
   ) {}
 
   /** Sincronitza l'assistència d'un sol event per UUID. Fa login al legacy, descarrega el XLSX i fa upsert dels registres. */
@@ -222,13 +223,12 @@ export class AttendanceSyncStrategy {
 
     const attendanceBatch = Array.from(attendanceMap.values());
 
-    const eventStartMs = this.getEventStartMs(event);
-    await this.upsertGuarded(attendanceBatch, eventStartMs === null ? NO_EVENT_START : new Date(eventStartMs));
+    await this.upsertGuarded(attendanceBatch, eventStartInstant(event) ?? NO_EVENT_START);
     await this.clearAnswers(event.id, [...clearedPersonIds], syncTimestamp);
 
     const matched = attendanceBatch.length;
     await this.updateNotesOnCreate(event.id, rows, legacyIdMap, attendedPersonIds);
-    const lateCancel = await this.recalculateSummary(event);
+    const { lateCancel } = await this.attendanceService.recalculateSummary(event.id);
     return { matched, unmatched, lateCancel };
   }
 
@@ -358,12 +358,6 @@ export class AttendanceSyncStrategy {
     return AttendanceStatus.PENDENT;
   }
 
-  computeIsLateCancel(respondedAt: Date | null, eventStartMs: number | null): boolean {
-    if (!respondedAt || !eventStartMs) return false;
-    const respondedMs = respondedAt.getTime();
-    return respondedMs >= eventStartMs - LATE_CANCEL_WINDOW_MS && respondedMs <= eventStartMs;
-  }
-
   private async buildLegacyIdMap(): Promise<Map<string, Person>> {
     const allPersons = await this.personRepository.find();
     const map = new Map<string, Person>();
@@ -379,16 +373,6 @@ export class AttendanceSyncStrategy {
     return map;
   }
 
-  private getEventStartMs(event: Event): number | null {
-    const dateStr = event.date instanceof Date
-      ? event.date.toISOString().split('T')[0]
-      : String(event.date);
-
-    // startTime is a Europe/Madrid wall-clock time; the server runs in UTC.
-    const dt = zonedTimeToUtc(dateStr, event.startTime || '23:59');
-    return isNaN(dt.getTime()) ? null : dt.getTime();
-  }
-
   parseTimestamp(timestamp: string | null): Date | null {
     if (!timestamp) return null;
     const match = timestamp.match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2}):(\d{2})$/);
@@ -396,37 +380,5 @@ export class AttendanceSyncStrategy {
     const [, day, month, year, hours, minutes, seconds] = match;
     // The legacy exports Europe/Madrid wall-clock times.
     return new Date(zonedTimeToUtc(`${year}-${month}-${day}`, `${hours}:${minutes}`).getTime() + Number(seconds) * 1000);
-  }
-
-  private async recalculateSummary(event: Event): Promise<number> {
-    const attendances = await this.attendanceRepository.find({
-      where: { event: { id: event.id } },
-      relations: ['person'],
-    });
-
-    const eventStartMs = this.getEventStartMs(event);
-    const lateCancel = attendances.filter(
-      (a) => a.status === AttendanceStatus.NO_VAIG && this.computeIsLateCancel(a.respondedAt, eventStartMs),
-    ).length;
-
-    const summary = {
-      confirmed: attendances.filter((a) => a.status === AttendanceStatus.ANIRE).length,
-      declined: attendances.filter((a) => a.status === AttendanceStatus.NO_VAIG).length,
-      pending: attendances.filter((a) => a.status === AttendanceStatus.PENDENT).length,
-      attended: attendances.filter((a) => a.status === AttendanceStatus.ASSISTIT).length,
-      lateCancel,
-      children: attendances.filter(
-        (a) =>
-          [AttendanceStatus.ANIRE, AttendanceStatus.ASSISTIT].includes(a.status) &&
-          a.person.isXicalla,
-      ).length,
-      childrenAttended: attendances.filter(
-        (a) => a.status === AttendanceStatus.ASSISTIT && a.person.isXicalla,
-      ).length,
-      total: attendances.length,
-    };
-
-    await this.eventRepository.update(event.id, { attendanceSummary: summary });
-    return lateCancel;
   }
 }

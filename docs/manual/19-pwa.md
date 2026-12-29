@@ -182,7 +182,7 @@ A la pantalla «Configuració» hi ha:
 - **«Contrasenya»:** per a canviar-la. Es confirma amb «Actualitza la contrasenya».
 - **«Aparença»:** «Sistema», «Clar» o «Fosc».
 - **Notificacions.** Segons el mòbil, el membre hi veu una d'estes tres coses:
-  - «Notificacions push», amb una casella per a activar-les o desactivar-les en eixe mòbil. La casella diu si les rep eixe mòbil, encara que el compte ja les tinga en un altre. Davall diu «Actives en N dispositius» (els del compte) o «Rebràs avisos d'assaigs i actuacions».
+  - «Notificacions push», amb una casella per a activar-les o desactivar-les en eixe mòbil. La casella diu si les rep eixe mòbil, encara que el compte ja les tinga en un altre. Davall diu «Actives en N dispositius» (els del compte) o «Rebràs avisos d'assaigs i actuacions». Si no es poden activar, la casella es desmarca i apareix un avís amb el motiu o «No s'han pogut activar les notificacions. Torneu a provar-ho més tard.». Passa, per exemple, si el compte no té cap membre vinculat o si s'usa una finestra d'incògnit.
   - «Notificacions bloquejades»: les ha bloquejades al navegador. Ha de tornar a permetre-les a la configuració del navegador.
   - «No disponibles en aquest dispositiu»: el navegador no admet notificacions. A l'iPhone, normalment cal afegir abans l'app a la pantalla d'inici.
 - **«Sobre l'app»:** amb «Contacte», «Política de privacitat» i, al final, la versió de l'app (per exemple, «Versió v0.0.41»).

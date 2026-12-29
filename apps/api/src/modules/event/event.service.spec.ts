@@ -45,6 +45,7 @@ describe('EventService', () => {
 
   /** Live pending counts: nobody pending unless a test says otherwise. */
   const mockAttendanceService = {
+    recalculateSummary: jest.fn().mockResolvedValue({ confirmed: 0, declined: 0, pending: 0, attended: 0, lateCancel: 0, children: 0, childrenAttended: 0, total: 0 }),
     livePendingCounts: jest.fn(async (ids: string[]) => new Map(ids.map((id) => [id, 0]))),
   };
 
@@ -390,6 +391,38 @@ describe('EventService', () => {
       expect(repo.save).toHaveBeenCalled();
       expect(result.title).toBe('ALTRE TÍTOL');
       expect(result.season).toBeNull();
+    });
+  });
+
+  /** `lateCancel` depends on when the event starts, so moving the start must recount it. */
+  describe('update — late cancels', () => {
+    const recalculated = { confirmed: 0, declined: 3, pending: 0, attended: 0, lateCancel: 0, children: 0, childrenAttended: 0, total: 3 };
+    const makeRepo = () => ({
+      findOne: jest.fn().mockResolvedValue(makeEvent()),
+      save: jest.fn((e) => Promise.resolve(e)),
+    });
+
+    beforeEach(() => mockAttendanceService.recalculateSummary.mockReset().mockResolvedValue(recalculated));
+
+    it.each([
+      ['start time', { startTime: '22:00' }],
+      ['date', { date: '2026-03-27' }],
+    ])('recalculates the summary when the %s changes, and returns the new counts', async (_field, dto) => {
+      mockSeasonService.findByDate.mockResolvedValue(SEASON_2526);
+      const svc = await makeService(makeRepo());
+
+      const result = await svc.update('evt-uuid', dto);
+
+      expect(mockAttendanceService.recalculateSummary).toHaveBeenCalledWith('evt-uuid');
+      expect(result.attendanceSummary).toEqual(recalculated);
+    });
+
+    it('leaves the summary alone when the start stays the same', async () => {
+      const svc = await makeService(makeRepo());
+
+      await svc.update('evt-uuid', { title: 'ALTRE TÍTOL', date: '2026-03-26', startTime: '18:45' });
+
+      expect(mockAttendanceService.recalculateSummary).not.toHaveBeenCalled();
     });
   });
 
