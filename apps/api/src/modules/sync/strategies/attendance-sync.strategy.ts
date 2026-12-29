@@ -6,7 +6,7 @@ import { AttendanceStatus, EventType } from '@muixer/shared';
 import { Attendance } from '../../event/attendance.entity';
 import { Event } from '../../event/event.entity';
 import { AttendanceService } from '../../event/attendance.service';
-import { lateCancelWindow } from '../../event/late-cancel.util';
+import { eventStartInstant } from '../../event/late-cancel.util';
 import { Person } from '../../person/person.entity';
 import { LegacyApiClient } from '../legacy-api.client';
 import { SyncEvent } from '../interfaces/sync-event.interface';
@@ -223,8 +223,7 @@ export class AttendanceSyncStrategy {
 
     const attendanceBatch = Array.from(attendanceMap.values());
 
-    const eventStart = lateCancelWindow(event).to;
-    await this.upsertGuarded(attendanceBatch, isNaN(eventStart.getTime()) ? NO_EVENT_START : eventStart);
+    await this.upsertGuarded(attendanceBatch, eventStartInstant(event) ?? NO_EVENT_START);
     await this.clearAnswers(event.id, [...clearedPersonIds], syncTimestamp);
 
     const matched = attendanceBatch.length;

@@ -237,7 +237,7 @@ export class AttendanceService {
         .addSelect(xicallaSql('person'), 'isXicalla')
         .addSelect('COUNT(*)', 'count')
         .addSelect('COUNT(*) FILTER (WHERE attendance."respondedAt" BETWEEN :from AND :to)', 'late')
-        .setParameters(event ? lateCancelWindow(event) : { from: null, to: null })
+        .setParameters((event && lateCancelWindow(event)) ?? { from: null, to: null })
         .where('attendance."eventId" = :eventId', { eventId })
         .andWhere('attendance.status <> :pendent', { pendent: AttendanceStatus.PENDENT })
         .groupBy('attendance.status')
