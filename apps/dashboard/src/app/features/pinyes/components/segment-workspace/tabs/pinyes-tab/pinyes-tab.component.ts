@@ -408,10 +408,6 @@ export class PinyesTabComponent implements OnInit {
     this.reassignDialog.set(null);
 
     this.actions.reassignAll(
-      [
-        { assignmentId: dialog.oldAssignmentId, instanceId: dialog.oldInstanceId },
-        ...dialog.placements.map((p) => ({ assignmentId: p.assignmentId, instanceId: p.figureInstanceId })),
-      ],
       { slotId: dialog.targetInstanceId, nodeId: dialog.targetNodeId },
       dialog.personId,
       { instanceId: dialog.oldInstanceId, nodeId: dialog.oldNodeId },

@@ -349,6 +349,22 @@ describe('SegmentAssignmentActionsService', () => {
       expect(undoRedo.undoDescription()).toBe('Moure persona');
     });
 
+    it('undo gives the place back to the person who was replaced, and redo replaces them again', () => {
+      const existing = makeAssignment(INST_A, 'n1', 'p-1');
+      state.assignments.set([existing]);
+      dynamicAssign();
+      const places = () => state.assignments().map((a) => [a.person.id, a.node.id]);
+
+      service.unassignThenAssign(existing, ref(INST_A, 'n1'), 'p-2');
+      expect(places()).toEqual([['p-2', 'n1']]);
+      service.undo();
+      expect(places()).toEqual([['p-1', 'n1']]);
+      service.redo();
+      expect(places()).toEqual([['p-2', 'n1']]);
+      service.undo();
+      expect(places()).toEqual([['p-1', 'n1']]);
+    });
+
     it('restores the existing assignment and toasts when the unassign fails', () => {
       const existing = makeAssignment(INST_A, 'n1', 'p-1');
       state.assignments.set([existing]);
@@ -467,13 +483,12 @@ describe('SegmentAssignmentActionsService', () => {
   });
 
   describe('reassignAll', () => {
-    it('unassigns every listed placement then assigns to the target as a MOVE', () => {
+    it('unassigns every placement of the person then assigns to the target as a MOVE', () => {
       const a = makeAssignment(INST_A, 'n1', 'p-1');
       state.assignments.set([a]);
       dynamicAssign();
 
       service.reassignAll(
-        [{ assignmentId: a.id, instanceId: INST_A }],
         ref(INST_B, 'm1'),
         'p-1',
         { instanceId: INST_A, nodeId: 'n1' },
@@ -484,13 +499,63 @@ describe('SegmentAssignmentActionsService', () => {
       expect(undoRedo.undoDescription()).toBe('Moure persona');
     });
 
+    it('still assigns when the person has nothing left to free', () => {
+      dynamicAssign();
+
+      service.reassignAll(ref(INST_B, 'm1'), 'p-1', { instanceId: INST_A, nodeId: 'n1' });
+
+      expect(api.unassign).not.toHaveBeenCalled();
+      expect(api.assign).toHaveBeenCalledWith(INST_B, { nodeId: 'm1', personId: 'p-1' });
+    });
+
+    it('frees whoever holds the target place before moving the person there', () => {
+      const moved = makeAssignment(INST_A, 'n1', 'p-1');
+      const occupant = makeAssignment(INST_B, 'm1', 'p-2');
+      const bystander = makeAssignment(INST_A, 'n2', 'p-3');
+      state.assignments.set([moved, occupant, bystander]);
+      const taken = new Set([occupant.id]);
+      api.unassign.mockImplementation((_instanceId: string, id: string) => {
+        taken.delete(id);
+        return of({});
+      });
+      // Like the API: a place that is still taken is refused.
+      api.assign.mockImplementation((instanceId: string, payload: { nodeId: string; personId: string }) =>
+        taken.size
+          ? throwError(() => ({ status: 409 }))
+          : of(makeAssignment(instanceId, payload.nodeId, payload.personId)),
+      );
+
+      service.reassignAll(ref(INST_B, 'm1'), 'p-1', { instanceId: INST_A, nodeId: 'n1' });
+
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(state.assignments().map((a) => [a.person.id, a.node.id])).toEqual([
+        ['p-3', 'n2'],
+        ['p-1', 'm1'],
+      ]);
+    });
+
+    it('undo puts back both the moved person and the displaced one, and redo repeats the move', () => {
+      state.assignments.set([makeAssignment(INST_A, 'n1', 'p-1'), makeAssignment(INST_B, 'm1', 'p-2')]);
+      dynamicAssign();
+      const places = () => Object.fromEntries(state.assignments().map((a) => [a.person.id, a.node.id]));
+
+      service.reassignAll(ref(INST_B, 'm1'), 'p-1', { instanceId: INST_A, nodeId: 'n1' });
+      expect(places()).toEqual({ 'p-1': 'm1' });
+      service.undo();
+      expect(places()).toEqual({ 'p-1': 'n1', 'p-2': 'm1' });
+      service.redo();
+      expect(places()).toEqual({ 'p-1': 'm1' });
+      expect(state.assignments()).toHaveLength(1);
+      service.undo();
+      expect(places()).toEqual({ 'p-1': 'n1', 'p-2': 'm1' });
+    });
+
     it('restores the assignments and toasts when an unassign fails', () => {
       const a = makeAssignment(INST_A, 'n1', 'p-1');
       state.assignments.set([a]);
       api.unassign.mockReturnValue(throwError(() => ({ status: 500 })));
 
       service.reassignAll(
-        [{ assignmentId: a.id, instanceId: INST_A }],
         ref(INST_B, 'm1'),
         'p-1',
         { instanceId: INST_A, nodeId: 'n1' },
@@ -499,6 +564,44 @@ describe('SegmentAssignmentActionsService', () => {
       expect(state.assignments()).toEqual([a]);
       expect(api.assign).not.toHaveBeenCalled();
       expect(toast.error).toHaveBeenCalledWith('Error en reassignar la persona.');
+    });
+  });
+
+  describe('after a swap inside a figure', () => {
+    // The swap keeps both assignment ids and exchanges their persons.
+    const swapAB = () => {
+      const a = makeAssignment(INST_A, 'n1', 'p-a');
+      const b = makeAssignment(INST_A, 'n2', 'p-b');
+      state.assignments.set([a, b]);
+      api.swap.mockReturnValue(of({ a: { ...a, person: b.person }, b: { ...b, person: a.person } }));
+      service.drop(ref(INST_A, 'n1'), ref(INST_A, 'n2'));
+      return { a, b };
+    };
+
+    it('«Moure ací» frees only that person, never the other one', () => {
+      const { b } = swapAB();
+      dynamicAssign();
+
+      // p-a now holds b's id, and a's is p-b's.
+      service.reassignAll(
+        ref(INST_B, 'm1'),
+        'p-a',
+        { instanceId: INST_A, nodeId: 'n2' },
+      );
+
+      expect(api.unassign.mock.calls).toEqual([[INST_A, b.id]]);
+      expect(state.assignments().some((x) => x.person.id === 'p-b')).toBe(true);
+    });
+
+    it('re-reads the roster after the swap, its undo and its redo', () => {
+      const refresh = vi.spyOn(state, 'refreshPersonList');
+
+      swapAB();
+      expect(refresh).toHaveBeenCalledTimes(1);
+      service.undo();
+      expect(refresh).toHaveBeenCalledTimes(2);
+      service.redo();
+      expect(refresh).toHaveBeenCalledTimes(3);
     });
   });
 
